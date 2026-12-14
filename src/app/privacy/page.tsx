@@ -137,9 +137,11 @@ export default function PrivacyPolicyPage() {
                 <li>
                   <strong className="text-slate-900 dark:text-white">Commissioners:</strong> Pool commissioners can see
                   the members of their pools (display name and username) and can record dues and payout status for those
-                  members. Member email addresses are not shown to commissioners; when a commissioner triggers a dues
-                  reminder email, PocketPicks sends it on their behalf without exposing member addresses (though the
-                  commissioner&apos;s own email address is included as the Reply-To address so members can reply
+                  members. Dues and payout status is visible only to the pool commissioner and, for a member&apos;s own
+                  dues status, to that individual member—other pool members and direct-link viewers cannot see whether
+                  you have paid. Member email addresses are not shown to commissioners; when a commissioner triggers a
+                  dues reminder email, PocketPicks sends it on their behalf without exposing member addresses (though
+                  the commissioner&apos;s own email address is included as the Reply-To address so members can reply
                   directly).
                 </li>
                 <li>
@@ -188,8 +190,11 @@ export default function PrivacyPolicyPage() {
                   >
                     support@pocketpicks.app
                   </a>
-                  . Deleted data may remain in provider backups or system logs for up to 30 days before being
-                  permanently removed. We may retain limited information where required by law or to prevent abuse.
+                  . Deleted data is removed from our active database immediately, though residual copies in our
+                  infrastructure providers&apos; operational logs or encrypted disaster-recovery backups may remain
+                  until purged on their standard retention schedules (typically within 30 days for operational logs and
+                  up to 180 days for Google Cloud encrypted backup cycles). We may retain limited information where
+                  required by law or to prevent abuse.
                 </li>
               </ul>
             </section>
@@ -216,12 +221,12 @@ export default function PrivacyPolicyPage() {
                 <li>
                   <strong className="text-slate-900 dark:text-white">Where Your Data Is Processed:</strong> PocketPicks
                   is operated from the United States, and our service providers (Google Firebase, Resend, and Vercel)
-                  process data in the United States and other countries. By using PocketPicks, you understand your
-                  information may be transferred to and stored in these locations. Where GDPR or UK data-protection law
-                  applies, we process personal information as necessary to perform our contract with you (operating your
-                  account and pools), for our legitimate interests (securing the platform and preventing abuse), and
-                  based on your consent where applicable (such as optional reminder emails, which you can turn off at
-                  any time).
+                  process data in the United States and other countries. Where GDPR, UK, or similar cross-border
+                  data-protection laws apply, we process personal information as necessary to perform our contract with
+                  you (operating your account and pools), for our legitimate interests (securing the platform and
+                  preventing abuse), and based on your consent where applicable (such as optional reminder emails, which
+                  you can turn off at any time), and our service providers rely on recognized transfer safeguards such
+                  as the EU-U.S. Data Privacy Framework and Standard Contractual Clauses.
                 </li>
               </ul>
             </section>

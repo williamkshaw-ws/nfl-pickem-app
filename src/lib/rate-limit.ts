@@ -56,8 +56,11 @@ export function peekRateLimit(key: string, limit: number, windowMs: number): boo
 }
 
 export function recordFailure(key: string) {
+  const now = Date.now();
+  sweep(now);
   const bucket = buckets.get(key) || { hits: [] };
-  bucket.hits.push(Date.now());
+  bucket.hits = bucket.hits.filter((t) => now - t <= 60 * 60_000);
+  bucket.hits.push(now);
   buckets.set(key, bucket);
 }
 
