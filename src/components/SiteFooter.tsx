@@ -1,18 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { useAuth } from "@/components/AuthProvider";
 
 export function SiteFooter() {
   const pathname = usePathname();
-  const { user } = useAuth();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // On active league pages, mobile navigation tabs sit fixed at the bottom.
   // Add extra bottom padding so the footer content is never hidden behind navigation or the save bar.
@@ -27,29 +20,23 @@ export function SiteFooter() {
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 text-center sm:text-left">
-        {/* Branding & Copyright */}
-        <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2 text-slate-500 dark:text-slate-400">
+        {/* Branding, Copyright & Legal Links */}
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1 text-slate-500 dark:text-slate-400">
           <span>&copy; {new Date().getFullYear()} PocketPicks&trade;. All rights reserved.</span>
-          <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
-          <span className="text-[11px] sm:text-xs">NFL Pick&apos;em &amp; Survivor Pool Platform</span>
-          {mounted && user && (
-            <>
-              <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
-              <Link
-                href="/squares"
-                className="text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold transition"
-              >
-                Squares
-              </Link>
-              <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
-              <Link
-                href="/bracket"
-                className="text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold transition"
-              >
-                Playoff Bracket
-              </Link>
-            </>
-          )}
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <Link
+            href="/privacy"
+            className="text-[11px] sm:text-xs hover:text-slate-900 dark:hover:text-white font-semibold transition-colors"
+          >
+            Privacy Policy
+          </Link>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <Link
+            href="/terms"
+            className="text-[11px] sm:text-xs hover:text-slate-900 dark:hover:text-white font-semibold transition-colors"
+          >
+            Terms of Service
+          </Link>
         </div>
 
         {/* Social Media Links - Icon only on mobile, text on desktop */}

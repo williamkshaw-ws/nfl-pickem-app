@@ -1,0 +1,209 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft, Shield } from "lucide-react";
+import { FootballIcon } from "@/components/FootballIcon";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy | PocketPicks™",
+  description: "Learn how PocketPicks collects, uses, and protects your account and pool data.",
+};
+
+export default function PrivacyPolicyPage() {
+  return (
+    <div className="flex-1 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 font-black text-sm sm:text-base text-slate-900 dark:text-white hover:opacity-85 transition"
+          >
+            <span className="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-xs shrink-0">
+              <FootballIcon className="w-4 h-4" />
+            </span>
+            <span>PocketPicks&trade;</span>
+          </Link>
+
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to App</span>
+          </Link>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <article className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-10 shadow-xs space-y-8">
+          <div className="border-b border-slate-200 dark:border-slate-800 pb-6 space-y-3">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+              <Shield className="w-3.5 h-3.5" />
+              <span>Privacy Policy</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+              Privacy Policy
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Last Updated: December 14, 2026
+            </p>
+          </div>
+
+          <div className="space-y-6 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            <p>
+              PocketPicks&trade; (&ldquo;PocketPicks,&rdquo; &ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;) operates{" "}
+              <strong className="text-slate-900 dark:text-white">pocketpicks.app</strong>. This Privacy Policy explains
+              what information we collect when you create an account or participate in pools on PocketPicks, how we use
+              that information, and the choices you have over your data.
+            </p>
+
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                1. Information We Collect
+              </h2>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Account Information:</strong> When you register, we
+                  collect your display name, username, email address, and encrypted password credentials (managed via
+                  Google Firebase Authentication). You may also optionally save an avatar color and a Venmo username in
+                  your profile settings.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Pool &amp; Gameplay Data:</strong> We store the
+                  leagues, brackets, and squares boards you create or join, your weekly picks, tiebreaker score
+                  predictions, commissioner override audit logs, and commissioner-recorded dues/payout status flags.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Technical, Local Storage &amp; Analytics Data:</strong>{" "}
+                  We use browser <code className="text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">localStorage</code>{" "}
+                  to remember your login session, theme preference, and cached league data for faster page loads. We
+                  process IP addresses transiently in server memory to enforce rate limits against automated abuse, and
+                  we use Vercel Web Analytics to collect aggregated, privacy-friendly page view metrics without
+                  third-party advertising cookies.
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                2. How We Use Your Information
+              </h2>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>To create, authenticate, and secure your PocketPicks account.</li>
+                <li>
+                  To score weekly Pick&apos;em, Survivor, Playoff Bracket, and Super Bowl Squares pools and display
+                  standings to your pool&apos;s participants.
+                </li>
+                <li>
+                  To send transactional emails, including email verification links, password reset emails, optional
+                  weekly kickoff pick reminders, and commissioner-initiated dues reminder emails.
+                </li>
+                <li>To maintain platform security, prevent spam or abuse, and improve site performance.</li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                3. How Information Is Shared
+              </h2>
+              <p>
+                <strong className="text-slate-900 dark:text-white">We do not sell or rent your personal information.</strong>{" "}
+                Information is shared only in the following limited contexts:
+              </p>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Within Pools &amp; Shared League Links:</strong>{" "}
+                  Your display name, username, avatar badge, standings, and locked picks (revealed only according to
+                  each pool&apos;s kickoff/lock rules) are visible to other members of your pool and anyone viewing a
+                  direct league or pool link. Your email address is not publicly displayed on leaderboards. If a
+                  commissioner configures an optional Venmo handle for a league, that handle is shown only to signed-in
+                  members of that league.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Service Providers:</strong> We rely on trusted
+                  infrastructure providers strictly to operate the platform: Google Firebase (authentication and
+                  Cloud Firestore database), Resend (transactional email delivery), and Vercel (cloud hosting and
+                  aggregated web analytics).
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Legal Requirements:</strong> We may disclose
+                  information if required to do so by law or valid legal process, or to protect the security and
+                  integrity of our users and platform.
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                4. Email Preferences &amp; Account Deletion
+              </h2>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Kickoff Reminders:</strong> You can turn weekly
+                  kickoff reminder emails on or off at any time from your <strong>Account Settings</strong> menu.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Updating or Deleting Your Account:</strong> You can
+                  update your display name, username, Venmo handle, or password—or permanently delete your account and
+                  associated profile, memberships, and picks—directly inside <strong>Account Settings</strong> at any
+                  time.
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                5. Data Security &amp; Age Requirement
+              </h2>
+              <p>
+                We use HTTPS encryption in transit, Firebase Authentication password hashing, and server-side
+                authorization checks to safeguard your account. No internet transmission is 100% immune from risk, so
+                please use a strong, unique password. PocketPicks is intended for users aged 18 and older and does not
+                knowingly collect personal information from children under 13.
+              </p>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                6. Changes &amp; Contact
+              </h2>
+              <p>
+                We may update this Privacy Policy from time to time and will revise the &ldquo;Last Updated&rdquo; date
+                above when changes are posted. If you have questions about this Privacy Policy or your data, you can
+                reach us via{" "}
+                <a
+                  href="https://x.com/pocketpicksapp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                >
+                  @pocketpicksapp on X
+                </a>{" "}
+                or{" "}
+                <a
+                  href="https://www.instagram.com/pocketpicksapp/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                >
+                  Instagram
+                </a>
+                .
+              </p>
+            </section>
+          </div>
+
+          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <span>See also our rules for using the platform:</span>
+            <Link
+              href="/terms"
+              className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+            >
+              Read Terms of Service &rarr;
+            </Link>
+          </div>
+        </article>
+      </main>
+    </div>
+  );
+}
