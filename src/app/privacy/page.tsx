@@ -170,23 +170,12 @@ export default function PrivacyPolicyPage() {
               <p>
                 We may update this Privacy Policy from time to time and will revise the &ldquo;Last Updated&rdquo; date
                 above when changes are posted. If you have questions about this Privacy Policy or your data, you can
-                reach us via{" "}
+                contact us at{" "}
                 <a
-                  href="https://x.com/pocketpicksapp"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href="mailto:support@pocketpicks.app"
                   className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
                 >
-                  @pocketpicksapp on X
-                </a>{" "}
-                or{" "}
-                <a
-                  href="https://www.instagram.com/pocketpicksapp/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
-                >
-                  Instagram
+                  support@pocketpicks.app
                 </a>
                 .
               </p>

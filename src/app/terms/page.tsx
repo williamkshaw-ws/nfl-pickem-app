@@ -158,21 +158,10 @@ export default function TermsOfServicePage() {
                 &ldquo;Last Updated&rdquo; date. Continued use of PocketPicks after changes are posted constitutes
                 acceptance of the updated Terms. Questions may be directed to{" "}
                 <a
-                  href="https://x.com/pocketpicksapp"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href="mailto:support@pocketpicks.app"
                   className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
                 >
-                  @pocketpicksapp on X
-                </a>{" "}
-                or{" "}
-                <a
-                  href="https://www.instagram.com/pocketpicksapp/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
-                >
-                  Instagram
+                  support@pocketpicks.app
                 </a>
                 .
               </p>
