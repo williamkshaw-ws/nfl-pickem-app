@@ -55,7 +55,7 @@ export function PickMatrix({
     if (!headerEl) return;
 
     const updateTop = () => {
-      setStickyTop(Math.round(headerEl.getBoundingClientRect().height));
+      setStickyTop(Math.floor(headerEl.getBoundingClientRect().height));
     };
 
     const ro = new ResizeObserver(updateTop);
@@ -667,16 +667,17 @@ export function PickMatrix({
       </div>
 
       {/* ================= COMPACT LEAGUE PICKS GRID ================= */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+      <div>
         <div
           style={{ top: `${stickyTop}px` }}
-          className="sticky z-30 rounded-t-2xl bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs"
+          className="sticky z-30 -mx-px px-px bg-slate-50 dark:bg-slate-950"
         >
-          <div
-            ref={headerScrollRef}
-            onScroll={handleHeaderScroll}
-            className="overflow-x-auto no-scrollbar rounded-t-2xl"
-          >
+          <div className="rounded-t-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div
+              ref={headerScrollRef}
+              onScroll={handleHeaderScroll}
+              className="overflow-x-auto no-scrollbar"
+            >
             <table
               className="w-full table-fixed text-center border-collapse tabular-nums"
               style={{ minWidth: `${tableMinWidth}px` }}
@@ -767,12 +768,13 @@ export function PickMatrix({
               </thead>
             </table>
           </div>
+          </div>
         </div>
 
         <div
           ref={bodyScrollRef}
           onScroll={handleBodyScroll}
-          className="overflow-x-auto custom-scrollbar rounded-b-2xl"
+          className="overflow-x-auto custom-scrollbar rounded-b-2xl bg-white dark:bg-slate-900 border-x border-b border-slate-200 dark:border-slate-800 shadow-xs"
         >
           <table
             className="w-full table-fixed text-center border-collapse tabular-nums"
