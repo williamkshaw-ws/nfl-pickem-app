@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { fireCelebrationConfetti } from "@/lib/confetti";
 import { Game, User, UserPicks, Team, EliminatorStatus, WeeklyPlayerResult, isPickCorrect, isSurvivorPickWon } from "@/types/nfl";
@@ -46,6 +46,41 @@ export function PickMatrix({
 }: PickMatrixProps) {
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
   const [showClinchingModal, setShowClinchingModal] = useState<boolean>(false);
+  const headerScrollRef = useRef<HTMLDivElement>(null);
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const [stickyTop, setStickyTop] = useState<number>(65);
+
+  useEffect(() => {
+    const headerEl = document.querySelector("header");
+    if (!headerEl) return;
+
+    const updateTop = () => {
+      setStickyTop(Math.round(headerEl.getBoundingClientRect().height));
+    };
+
+    const ro = new ResizeObserver(updateTop);
+    ro.observe(headerEl);
+    window.addEventListener("resize", updateTop);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", updateTop);
+    };
+  }, []);
+
+  const handleHeaderScroll = () => {
+    if (!headerScrollRef.current || !bodyScrollRef.current) return;
+    if (bodyScrollRef.current.scrollLeft !== headerScrollRef.current.scrollLeft) {
+      bodyScrollRef.current.scrollLeft = headerScrollRef.current.scrollLeft;
+    }
+  };
+
+  const handleBodyScroll = () => {
+    if (!headerScrollRef.current || !bodyScrollRef.current) return;
+    if (headerScrollRef.current.scrollLeft !== bodyScrollRef.current.scrollLeft) {
+      headerScrollRef.current.scrollLeft = bodyScrollRef.current.scrollLeft;
+    }
+  };
 
   const triggerConfetti = (e?: React.MouseEvent) => {
     if (e) {
@@ -481,6 +516,24 @@ export function PickMatrix({
   const weeklyFee = Number(settings?.weeklyFee) || 0;
   const weeklyPot = weeklyFee > 0 ? weeklyFee * users.length : 0;
 
+  const GAME_COL_WIDTH = 52;
+  const TB_COL_WIDTH = 58;
+  const tableMinWidth = sortedGames.length * GAME_COL_WIDTH + (tbGame ? TB_COL_WIDTH : 0);
+
+  useEffect(() => {
+    if (!headerScrollRef.current || !bodyScrollRef.current) return;
+    headerScrollRef.current.scrollLeft = bodyScrollRef.current.scrollLeft;
+  }, [activeWeek, sortedGames.length]);
+
+  const renderColGroup = () => (
+    <colgroup>
+      {sortedGames.map((game) => (
+        <col key={game.id} style={{ width: `${GAME_COL_WIDTH}px` }} />
+      ))}
+      {tbGame && <col style={{ width: `${TB_COL_WIDTH}px` }} />}
+    </colgroup>
+  );
+
   return (
     <div className="space-y-4">
       {/* Header and Controls */}
@@ -614,93 +667,118 @@ export function PickMatrix({
       </div>
 
       {/* ================= COMPACT LEAGUE PICKS GRID ================= */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-center border-collapse tabular-nums">
-            <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 select-none">
-              <tr>
-                {/* Matchup Columns */}
-                {sortedGames.map((game) => {
-                  const isFinal = game.status.completed;
-                  const isLive = game.status.state === "in";
-                  return (
-                    <th
-                      key={game.id}
-                      className={`p-1 text-center border-r border-slate-200 dark:border-slate-800 min-w-[50px] max-w-[58px] ${
-                        game.isTiebreakerGame
-                          ? "bg-amber-50/60 dark:bg-amber-950/30"
-                          : isLive
-                          ? "bg-emerald-50/60 dark:bg-emerald-950/30 ring-1 ring-inset ring-emerald-400/30 dark:ring-emerald-500/20"
-                          : "bg-slate-50 dark:bg-slate-800/80"
-                      }`}
-                    >
-                      <div className="flex flex-col items-center justify-center leading-tight py-1">
-                        <div className="flex items-center justify-center gap-1">
-                          <TeamLogo
-                            src={game.awayTeam.logo}
-                            alt={game.awayTeam.abbreviation}
-                            width={13}
-                            height={13}
-                            className="w-3.5 h-3.5 object-contain shrink-0"
-                          />
-                          <span className="text-[10px] font-black text-slate-900 dark:text-white tracking-tight">
-                            {game.awayTeam.abbreviation}
-                          </span>
-                        </div>
-                        {isLive ? (
-                          <div
-                            className="flex items-center justify-center gap-1 my-0.5 leading-none"
-                            title={game.status.detail ? `Live: ${game.status.detail}` : "In Progress"}
-                          >
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                            <span className="text-[8.5px] font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-                              {game.awayScore ?? 0}-{game.homeScore ?? 0}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div
+          style={{ top: `${stickyTop}px` }}
+          className="sticky z-30 rounded-t-2xl bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-xs"
+        >
+          <div
+            ref={headerScrollRef}
+            onScroll={handleHeaderScroll}
+            className="overflow-x-auto no-scrollbar rounded-t-2xl"
+          >
+            <table
+              className="w-full table-fixed text-center border-collapse tabular-nums"
+              style={{ minWidth: `${tableMinWidth}px` }}
+            >
+              {renderColGroup()}
+              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 select-none">
+                <tr>
+                  {/* Matchup Columns */}
+                  {sortedGames.map((game) => {
+                    const isFinal = game.status.completed;
+                    const isLive = game.status.state === "in";
+                    return (
+                      <th
+                        key={game.id}
+                        className={`p-1 text-center border-r border-slate-200 dark:border-slate-800 ${
+                          game.isTiebreakerGame
+                            ? "bg-amber-50/60 dark:bg-amber-950/30"
+                            : isLive
+                            ? "bg-emerald-50/60 dark:bg-emerald-950/30 ring-1 ring-inset ring-emerald-400/30 dark:ring-emerald-500/20"
+                            : "bg-slate-50 dark:bg-slate-800/80"
+                        }`}
+                      >
+                        <div className="flex flex-col items-center justify-center leading-tight py-1">
+                          <div className="flex items-center justify-center gap-1">
+                            <TeamLogo
+                              src={game.awayTeam.logo}
+                              alt={game.awayTeam.abbreviation}
+                              width={13}
+                              height={13}
+                              className="w-3.5 h-3.5 object-contain shrink-0"
+                            />
+                            <span className="text-[10px] font-black text-slate-900 dark:text-white tracking-tight">
+                              {game.awayTeam.abbreviation}
                             </span>
                           </div>
-                        ) : (
-                          <span
-                            className={`text-[8.5px] font-black my-0.5 leading-none ${
-                              isFinal
-                                ? "text-emerald-700 dark:text-emerald-400"
-                                : "text-slate-400 dark:text-slate-500"
-                            }`}
-                          >
-                            {isFinal && typeof game.awayScore === "number"
-                              ? `${game.awayScore}-${game.homeScore}`
-                              : "VS"}
-                          </span>
-                        )}
-                        <div className="flex items-center justify-center gap-1">
-                          <TeamLogo
-                            src={game.homeTeam.logo}
-                            alt={game.homeTeam.abbreviation}
-                            width={13}
-                            height={13}
-                            className="w-3.5 h-3.5 object-contain shrink-0"
-                          />
-                          <span className="text-[10px] font-black text-slate-900 dark:text-white tracking-tight">
-                            {game.homeTeam.abbreviation}
-                          </span>
+                          {isLive ? (
+                            <div
+                              className="flex items-center justify-center gap-1 my-0.5 leading-none"
+                              title={game.status.detail ? `Live: ${game.status.detail}` : "In Progress"}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                              <span className="text-[8.5px] font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
+                                {game.awayScore ?? 0}-{game.homeScore ?? 0}
+                              </span>
+                            </div>
+                          ) : (
+                            <span
+                              className={`text-[8.5px] font-black my-0.5 leading-none ${
+                                isFinal
+                                  ? "text-emerald-700 dark:text-emerald-400"
+                                  : "text-slate-400 dark:text-slate-500"
+                              }`}
+                            >
+                              {isFinal && typeof game.awayScore === "number"
+                                ? `${game.awayScore}-${game.homeScore}`
+                                : "VS"}
+                            </span>
+                          )}
+                          <div className="flex items-center justify-center gap-1">
+                            <TeamLogo
+                              src={game.homeTeam.logo}
+                              alt={game.homeTeam.abbreviation}
+                              width={13}
+                              height={13}
+                              className="w-3.5 h-3.5 object-contain shrink-0"
+                            />
+                            <span className="text-[10px] font-black text-slate-900 dark:text-white tracking-tight">
+                              {game.homeTeam.abbreviation}
+                            </span>
+                          </div>
                         </div>
+                      </th>
+                    );
+                  })}
+
+                  {/* TB Column Header */}
+                  {tbGame && (
+                    <th className="p-1 text-center bg-slate-50 dark:bg-slate-800/80 border-l border-slate-200 dark:border-slate-800">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 leading-tight">
+                        TB PTS
+                      </div>
+                      <div className="text-[8px] font-bold text-slate-400 dark:text-slate-500 leading-tight">
+                        {tbFinal ? `Act: ${actualTbTotal}` : "Pred"}
                       </div>
                     </th>
-                  );
-                })}
+                  )}
+                </tr>
+              </thead>
+            </table>
+          </div>
+        </div>
 
-                {/* TB Column Header */}
-                {tbGame && (
-                  <th className="p-1 text-center min-w-[52px] max-w-[60px] bg-slate-50 dark:bg-slate-800/80 border-l border-slate-200 dark:border-slate-800">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 leading-tight">
-                      TB PTS
-                    </div>
-                    <div className="text-[8px] font-bold text-slate-400 dark:text-slate-500 leading-tight">
-                      {tbFinal ? `Act: ${actualTbTotal}` : "Pred"}
-                    </div>
-                  </th>
-                )}
-              </tr>
-            </thead>
-
+        <div
+          ref={bodyScrollRef}
+          onScroll={handleBodyScroll}
+          className="overflow-x-auto custom-scrollbar rounded-b-2xl"
+        >
+          <table
+            className="w-full table-fixed text-center border-collapse tabular-nums"
+            style={{ minWidth: `${tableMinWidth}px` }}
+          >
+            {renderColGroup()}
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 bg-white dark:bg-slate-900">
               {displayPlayers.map((stat, idx) => {
                 const user = stat.user;
@@ -886,7 +964,7 @@ export function PickMatrix({
                         return (
                           <td
                             key={game.id}
-                            className={`p-0.5 text-center min-w-[46px] max-w-[54px] ${
+                            className={`p-0.5 text-center ${
                               isMe
                                 ? `border-r border-blue-200/80 dark:border-blue-800/80 ${
                                     game.isTiebreakerGame
@@ -978,7 +1056,7 @@ export function PickMatrix({
                       {/* Tiebreaker Cell */}
                       {tbGame && (
                         <td
-                          className={`p-1 text-center min-w-[52px] max-w-[60px] border-l ${
+                          className={`p-1 text-center border-l ${
                             isMe
                               ? "bg-blue-100/60 dark:bg-blue-900/50 border-blue-200/80 dark:border-blue-800/80"
                               : "bg-slate-50/25 dark:bg-slate-800/25 border-slate-200 dark:border-slate-800"
