@@ -1027,18 +1027,18 @@ export function CommissionerHub({
 
           {/* Prize Ledger Card */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-amber-500" />
-                  Prize Ledger &amp; Payout Records
+                  <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>Prize Ledger &amp; Payout Records</span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Decided weekly, season, and survivor prizes. Mark prizes as paid out when distributed to members.
                 </p>
               </div>
 
-              <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-full">
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-full whitespace-nowrap shrink-0">
                 {prizeLedger.length} Prize{prizeLedger.length === 1 ? "" : "s"}
               </span>
             </div>
@@ -1380,17 +1380,17 @@ export function CommissionerHub({
 
           {/* Timestamped Audit Logs Card */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Override Audit Log &amp; Timestamp History
+                  <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>Override Audit Log &amp; Timestamp History</span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Permanent timestamped records of commissioner adjustments made on behalf of players.
                 </p>
               </div>
-              <span className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-full whitespace-nowrap shrink-0">
                 {overrideLogs?.length || 0} Record{overrideLogs?.length === 1 ? "" : "s"}
               </span>
             </div>
