@@ -47,6 +47,7 @@ export function PickMatrix({
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
   const [showClinchingModal, setShowClinchingModal] = useState<boolean>(false);
   const headerScrollRef = useRef<HTMLDivElement>(null);
+  const headerTableRef = useRef<HTMLTableElement>(null);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const [stickyTop, setStickyTop] = useState<number>(65);
 
@@ -68,27 +69,65 @@ export function PickMatrix({
     };
   }, []);
 
-  const handleHeaderScroll = () => {
+  useEffect(() => {
     const h = headerScrollRef.current;
+    const t = headerTableRef.current;
     const b = bodyScrollRef.current;
-    if (!h || !b) return;
-    const max = Math.max(0, h.scrollWidth - h.clientWidth);
-    const clamped = Math.max(0, Math.min(h.scrollLeft, max));
-    if (b.scrollLeft !== clamped) {
-      b.scrollLeft = clamped;
-    }
-  };
+    if (!h || !t || !b) return;
 
-  const handleBodyScroll = () => {
-    const h = headerScrollRef.current;
-    const b = bodyScrollRef.current;
-    if (!h || !b) return;
-    const max = Math.max(0, b.scrollWidth - b.clientWidth);
-    const clamped = Math.max(0, Math.min(b.scrollLeft, max));
-    if (h.scrollLeft !== clamped) {
-      h.scrollLeft = clamped;
-    }
-  };
+    const syncTransform = () => {
+      const x = Math.max(0, b.scrollLeft);
+      t.style.transform = x === 0 ? "translate3d(0,0,0)" : `translate3d(${-x}px,0,0)`;
+    };
+
+    syncTransform();
+    b.addEventListener("scroll", syncTransform, { passive: true });
+
+    // Allow horizontal touch-dragging and trackpad wheel scrolling directly on the sticky header too
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartScroll = 0;
+    let isHorizontalSwipe: boolean | null = null;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchStartScroll = b.scrollLeft;
+      isHorizontalSwipe = null;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const dx = touchStartX - e.touches[0].clientX;
+      const dy = touchStartY - e.touches[0].clientY;
+      if (isHorizontalSwipe === null) {
+        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+        isHorizontalSwipe = Math.abs(dx) > Math.abs(dy);
+      }
+      if (isHorizontalSwipe) {
+        b.scrollLeft = touchStartScroll + dx;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && e.deltaX !== 0) {
+        e.preventDefault();
+        b.scrollLeft += e.deltaX;
+      }
+    };
+
+    h.addEventListener("touchstart", onTouchStart, { passive: true });
+    h.addEventListener("touchmove", onTouchMove, { passive: true });
+    h.addEventListener("wheel", onWheel, { passive: false });
+
+    return () => {
+      b.removeEventListener("scroll", syncTransform);
+      h.removeEventListener("touchstart", onTouchStart);
+      h.removeEventListener("touchmove", onTouchMove);
+      h.removeEventListener("wheel", onWheel);
+    };
+  }, []);
 
   const triggerConfetti = (e?: React.MouseEvent) => {
     if (e) {
@@ -529,8 +568,11 @@ export function PickMatrix({
   const tableMinWidth = sortedGames.length * GAME_COL_WIDTH + (tbGame ? TB_COL_WIDTH : 0);
 
   useEffect(() => {
-    if (!headerScrollRef.current || !bodyScrollRef.current) return;
-    headerScrollRef.current.scrollLeft = bodyScrollRef.current.scrollLeft;
+    const t = headerTableRef.current;
+    const b = bodyScrollRef.current;
+    if (!t || !b) return;
+    const x = Math.max(0, b.scrollLeft);
+    t.style.transform = x === 0 ? "translate3d(0,0,0)" : `translate3d(${-x}px,0,0)`;
   }, [activeWeek, sortedGames.length]);
 
   const renderColGroup = () => (
@@ -683,11 +725,11 @@ export function PickMatrix({
           <div className="rounded-t-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
             <div
               ref={headerScrollRef}
-              onScroll={handleHeaderScroll}
-              className="overflow-x-auto overscroll-x-none no-scrollbar"
+              className="overflow-hidden"
             >
             <table
-              className="w-full table-fixed text-center border-collapse tabular-nums"
+              ref={headerTableRef}
+              className="w-full table-fixed text-center border-collapse tabular-nums will-change-transform"
               style={{ minWidth: `${tableMinWidth}px` }}
             >
               {renderColGroup()}
@@ -781,7 +823,6 @@ export function PickMatrix({
 
         <div
           ref={bodyScrollRef}
-          onScroll={handleBodyScroll}
           className="overflow-x-auto overscroll-x-none custom-scrollbar rounded-b-2xl bg-white dark:bg-slate-900 border-x border-b border-slate-200 dark:border-slate-800 shadow-xs"
         >
           <table
