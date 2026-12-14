@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState, useRef } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X, Trophy, Zap, HelpCircle, Check, AlertCircle, Share2, Copy } from "lucide-react";
 import { Game, User, UserPicks } from "@/types/nfl";
 import { TeamLogo } from "./TeamLogo";
@@ -26,6 +27,26 @@ export function ClinchingScenariosModal({
   const [showSharePopup, setShowSharePopup] = useState(false);
   const [copied, setCopied] = useState(false);
   const shareTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (showSharePopup) {
+          setShowSharePopup(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, showSharePopup, onClose]);
 
   const analysis = useMemo(() => {
     return computeClinchingAnalysis(games, users, allPicks, activeWeek, true);
@@ -91,7 +112,7 @@ export function ClinchingScenariosModal({
     }
   };
 
-  if (!isOpen || !analysis.isEligible || !analysis.remainingGame || !analysis.awayTeam || !analysis.homeTeam) {
+  if (!isOpen || !analysis.isEligible || !analysis.remainingGame || !analysis.awayTeam || !analysis.homeTeam || typeof document === "undefined") {
     return null;
   }
 
@@ -102,19 +123,20 @@ export function ClinchingScenariosModal({
   const curAwayScore = Number(remainingGame.awayScore) || 0;
   const curHomeScore = Number(remainingGame.homeScore) || 0;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="clinching-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-200"
+      onClick={onClose}
+      className="fixed inset-0 z-50 h-[100dvh] flex items-center justify-center p-2.5 sm:p-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-200"
     >
       <div
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-3xl max-h-full sm:max-h-[90dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header */}
-        <div className="px-3.5 py-3 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3 bg-gradient-to-r from-amber-500/10 via-slate-50 to-emerald-500/10 dark:from-amber-950/30 dark:via-slate-900 dark:to-emerald-950/30">
+        <div className="shrink-0 px-3.5 py-3 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3 bg-gradient-to-r from-amber-500/10 via-slate-50 to-emerald-500/10 dark:from-amber-950/30 dark:via-slate-900 dark:to-emerald-950/30">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30 shadow-xs">
               <Zap className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
@@ -143,7 +165,7 @@ export function ClinchingScenariosModal({
         </div>
 
         {/* Matchup Banner */}
-        <div className="px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-100/70 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs">
+        <div className="shrink-0 px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-100/70 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs">
           <div className="flex items-center gap-3 sm:gap-4">
             <div className="flex items-center gap-2 font-black text-slate-900 dark:text-white">
               <TeamLogo src={awayTeam.logo} alt={awayTeam.abbreviation} width={24} height={24} />
@@ -185,7 +207,7 @@ export function ClinchingScenariosModal({
         </div>
 
         {/* Contender Paths Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
             {contenders.map((c) => {
               const pickedAway = c.pickTeamId === awayTeam.id;
@@ -305,7 +327,7 @@ export function ClinchingScenariosModal({
         </div>
 
         {/* Footer */}
-        <div className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between gap-2 text-xs text-slate-500">
+        <div className="shrink-0 p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between gap-2 text-xs text-slate-500">
           <span className="flex items-center gap-1.5 min-w-0">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
             <span className="truncate">Automatically updates with live NFL scores</span>
@@ -339,14 +361,17 @@ export function ClinchingScenariosModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="share-scenarios-title"
-          onClick={() => setShowSharePopup(false)}
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowSharePopup(false);
+          }}
+          className="fixed inset-0 z-[60] h-[100dvh] flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
           >
-            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="shrink-0 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Share2 className="w-4 h-4 text-amber-500" />
                 <h4 id="share-scenarios-title" className="text-sm font-black text-slate-900 dark:text-white">
@@ -363,7 +388,7 @@ export function ClinchingScenariosModal({
               </button>
             </div>
 
-            <div className="p-4 space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Copy and paste this summary into your group chat to share everyone&apos;s winning scenarios:
               </p>
@@ -377,7 +402,7 @@ export function ClinchingScenariosModal({
               />
             </div>
 
-            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-end gap-2">
+            <div className="shrink-0 px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowSharePopup(false)}
@@ -410,6 +435,7 @@ export function ClinchingScenariosModal({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }
