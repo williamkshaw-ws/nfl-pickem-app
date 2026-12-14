@@ -20,6 +20,7 @@ export default function Register() {
   const [sentVerification, setSentVerification] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [joinCode, setJoinCode] = useState<string | null>(null);
   const [joinDetails, setJoinDetails] = useState<{ type: string; title: string } | null>(null);
   const [createParam, setCreateParam] = useState<string | null>(null);
@@ -119,6 +120,11 @@ export default function Register() {
       setLoading(false);
       return;
     }
+    if (!agreedToTerms) {
+      setError("You must confirm you are 18+ and agree to the Terms of Service and Privacy Policy.");
+      setLoading(false);
+      return;
+    }
 
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
@@ -132,7 +138,7 @@ export default function Register() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({ name: cleanName, username: cleanUsername }),
+        body: JSON.stringify({ name: cleanName, username: cleanUsername, agreedToTerms: true }),
       });
 
       if (!profileRes.ok) {
@@ -323,6 +329,42 @@ export default function Register() {
               </button>
             </div>
           </div>
+
+          <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              required
+              checked={agreedToTerms}
+              onChange={(e) => {
+                setAgreedToTerms(e.target.checked);
+                if (error) setError("");
+              }}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500/30 accent-emerald-600 shrink-0 cursor-pointer"
+            />
+            <span className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              I confirm I am at least 18 years old (or the age of majority where I live) and agree to the{" "}
+              <Link
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+              >
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+              >
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
 
           <button
             type="submit"

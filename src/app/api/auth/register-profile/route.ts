@@ -11,7 +11,11 @@ export async function POST(request: Request) {
     enforceRateLimit(`reg-user:${caller.uid}`, 5, 15 * 60 * 1000, "Too many profile setup attempts.");
 
     const body = await request.json().catch(() => null);
-    const { name, username } = body || {};
+    const { name, username, agreedToTerms } = body || {};
+
+    if (agreedToTerms !== true) {
+      throw new HttpError(400, "You must agree to the Terms of Service and Privacy Policy");
+    }
 
     if (!name || typeof name !== "string" || name.trim().length === 0) {
       throw new HttpError(400, "Name cannot be empty");
@@ -71,6 +75,7 @@ export async function POST(request: Request) {
         tx.update(userDocRef, {
           name: cleanName,
           username: cleanUsername,
+          termsAcceptedAt: now,
           updatedAt: now,
         });
       } else {
@@ -80,6 +85,7 @@ export async function POST(request: Request) {
           username: cleanUsername,
           email: caller.email || "",
           emailNotifications: true,
+          termsAcceptedAt: now,
           createdAt: now,
         });
       }
