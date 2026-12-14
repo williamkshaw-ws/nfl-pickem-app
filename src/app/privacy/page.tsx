@@ -238,9 +238,10 @@ export default function PrivacyPolicyPage() {
               <p>
                 We use HTTPS encryption in transit, Firebase Authentication password hashing, and server-side
                 authorization checks to safeguard your account. No internet transmission is 100% immune from risk, so
-                please use a strong, unique password. PocketPicks is intended only for users aged 18 and older. We do
-                not knowingly collect personal information from anyone under 18, and if we learn that we have, we will
-                delete it. If you believe a minor has created an account, contact us at{" "}
+                please use a strong, unique password. PocketPicks is intended only for users aged 18 and older (or the
+                age of legal majority where you live, if higher). We do not knowingly collect personal information from
+                anyone under that age, and if we learn that we have, we will delete it. If you believe a minor has
+                created an account, contact us at{" "}
                 <a
                   href="mailto:support@pocketpicks.app"
                   className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"

@@ -52,17 +52,29 @@ export default function TermsOfServicePage() {
           <div className="space-y-6 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
             <p>
               Welcome to PocketPicks&trade; (&ldquo;PocketPicks,&rdquo; &ldquo;we,&rdquo; &ldquo;our,&rdquo; or
-              &ldquo;us&rdquo;). By accessing or using <strong className="text-slate-900 dark:text-white">pocketpicks.app</strong>,
-              creating an account, or participating in any pool hosted on the platform, you agree to be bound by these
-              Terms of Service (&ldquo;Terms&rdquo;). If you do not agree to these Terms, please do not use PocketPicks.
+              &ldquo;us&rdquo;), operated from the State of Vermont by PocketPicks and its operators. By accessing or
+              using <strong className="text-slate-900 dark:text-white">pocketpicks.app</strong>, creating an account, or
+              participating in any pool hosted on the platform, you agree to be bound by these Terms of Service
+              (&ldquo;Terms&rdquo;) and our{" "}
+              <Link
+                href="/privacy"
+                className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+              >
+                Privacy Policy
+              </Link>
+              , which is incorporated into these Terms by reference. If you do not agree to these Terms, please do not
+              use PocketPicks.
             </p>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                1. Scorekeeping Software Only — No Gambling, Wagering, or Escrow
+                1. Scorekeeping Software Only — No Gambling, Wagering, or Commercial Pools
               </h2>
               <p>
-                PocketPicks is strictly a <strong className="text-slate-900 dark:text-white">recreational scorekeeping and pool-organization software tool</strong>{" "}
+                PocketPicks is strictly a{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  recreational scorekeeping and pool-organization software tool
+                </strong>{" "}
                 for private groups of friends, family, and coworkers.
               </p>
               <ul className="list-disc pl-5 space-y-2">
@@ -70,6 +82,12 @@ export default function TermsOfServicePage() {
                   PocketPicks does <strong className="text-slate-900 dark:text-white">not</strong> operate a sportsbook
                   or gambling service, accept wagers, collect entry fees, hold or escrow funds, charge a rake or
                   percentage of any pool, or issue prize payouts.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Prohibition on Commercial or Public Gambling:</strong>{" "}
+                  You agree that you will not use PocketPicks to run a commercial, bookmaking, or public gambling
+                  operation; charge any administrative fee, commission, rake, or percentage on any pool; or advertise to
+                  or collect entry fees from the general public.
                 </li>
                 <li>
                   Optional commissioner tools—such as buy-in tracking checkboxes, prize ledger calculations, and
@@ -80,46 +98,61 @@ export default function TermsOfServicePage() {
                 </li>
                 <li>
                   You are solely responsible for ensuring that your use of PocketPicks and participation in any private
-                  pool complies with all applicable laws in your jurisdiction.
+                  pool complies with all applicable federal, state, and local laws where you live.
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                2. Eligibility &amp; User Accounts
+                2. Eligibility, User Accounts &amp; Acceptable Use
               </h2>
               <p>
-                You must be at least 18 years old (or the age of legal majority in your jurisdiction) to create an
-                account. You are responsible for maintaining the confidentiality of your login credentials and for all
-                activity under your account. You agree to provide accurate registration information and to refrain from
-                impersonating others, automating requests/scraping, attempting to bypass pick lock deadlines, or
-                interfering with other users&apos; enjoyment of the site.
+                You must be at least 18 years old (or the age of legal majority where you live, if higher) to create an
+                account or use PocketPicks. You are responsible for maintaining the confidentiality of your login
+                credentials and for all activity under your account. You agree to provide accurate registration
+                information and not to:
+              </p>
+              <ul className="list-disc pl-5 space-y-1.5">
+                <li>Use offensive, hateful, defamatory, or trademark-infringing display names, usernames, or pool names;</li>
+                <li>Harass, threaten, impersonate, or abuse other users;</li>
+                <li>Attempt unauthorized access to accounts, pools, APIs, or infrastructure, or scrape or automate requests;</li>
+                <li>Attempt to tamper with or bypass pick lock deadlines or scoring rules; or</li>
+                <li>Use PocketPicks for any unlawful, fraudulent, or unauthorized purpose.</li>
+              </ul>
+              <p>
+                We reserve the right (but have no obligation) to remove or rename offending content or pools and to
+                suspend or terminate accounts that violate these Terms or harm other users or the platform. You may also
+                delete your account at any time in <strong>Account Settings</strong>.
               </p>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                3. Commissioner Authority
+                3. Commissioner Authority &amp; Data Responsibilities
               </h2>
               <p>
                 Each private league, bracket, or squares board is managed by its designated commissioner. Commissioners
                 have administrative authority over their pools, including configuring rules and lock policies, managing
-                roster membership, and entering logged pick overrides on behalf of members. Any disputes regarding pool
-                rules or commissioner actions must be resolved directly with your pool&apos;s commissioner.
+                roster membership, and entering logged pick overrides on behalf of members. Commissioners must use
+                member names, roster information, and dues/payout records visible in their pools solely to administer
+                that private pool and for no other commercial or unauthorized purpose. Any disputes regarding pool rules
+                or commissioner actions must be resolved directly with your pool&apos;s commissioner.
               </p>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                4. Live Sports Data, Pick Deadlines &amp; &ldquo;As-Is&rdquo; Disclaimer
+                4. Live Sports Data, Matchup Lines &amp; Pick Deadlines
               </h2>
               <p>
-                Game schedules, kickoff times, broadcast networks, odds, and live scores are obtained from third-party
-                data feeds and are provided <strong className="text-slate-900 dark:text-white">&ldquo;AS IS&rdquo; and &ldquo;AS AVAILABLE&rdquo;</strong>{" "}
-                without warranties of any kind, express or implied. PocketPicks does not guarantee uninterrupted uptime,
-                real-time score accuracy, or delivery of reminder emails, and is not responsible for missed picks due to
-                network latency, schedule changes, third-party API delays, or service interruptions.
+                Game schedules, kickoff times, broadcast networks, point spreads, and live scores are obtained from
+                third-party sports-media feeds for convenience only. Any point spreads or matchup lines displayed on
+                PocketPicks are provided <strong className="text-slate-900 dark:text-white">strictly for informational context</strong>{" "}
+                and do not constitute betting advice or an offer, endorsement, or solicitation to place a wager.
+                PocketPicks does not guarantee uninterrupted uptime, real-time score accuracy, or delivery of reminder
+                emails, and is not responsible for missed picks due to network latency, schedule changes, third-party
+                API delays, or service interruptions.
               </p>
             </section>
 
@@ -128,35 +161,79 @@ export default function TermsOfServicePage() {
                 5. Non-Affiliation &amp; Intellectual Property
               </h2>
               <p>
-                PocketPicks&trade; is an independent platform and is <strong className="text-slate-900 dark:text-white">not affiliated with, endorsed by, or sponsored by</strong>{" "}
+                PocketPicks&trade; is an independent platform and is{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  not affiliated with, endorsed by, or sponsored by
+                </strong>{" "}
                 the National Football League (NFL), any NFL member club, ESPN, or Venmo/PayPal. All NFL team names,
                 abbreviations, and logos are trademarks of their respective owners and are displayed solely for
                 informational identification of real-world sporting matchups. The PocketPicks site design, code, and
-                original branding remain the property of PocketPicks.
+                original branding remain the property of PocketPicks and its operators.
               </p>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                6. Limitation of Liability &amp; Termination
+                6. Warranty Disclaimer, Limitation of Liability &amp; Indemnification
+              </h2>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Service-Wide &ldquo;AS IS&rdquo; Disclaimer:</strong>{" "}
+                  THE POCKETPICKS PLATFORM, SOFTWARE, DATA FEEDS, AND ALL RELATED SERVICES ARE PROVIDED{" "}
+                  <strong className="text-slate-900 dark:text-white">&ldquo;AS IS&rdquo; AND &ldquo;AS AVAILABLE&rdquo;</strong>{" "}
+                  WITHOUT WARRANTIES OF ANY KIND, EXPRESS, IMPLIED, OR STATUTORY, INCLUDING ANY IMPLIED WARRANTIES OF
+                  MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, QUIET ENJOYMENT, OR NON-INFRINGEMENT.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Limitation of Liability:</strong> To the maximum
+                  extent permitted by law, PocketPicks and its operators shall not be liable for any indirect,
+                  incidental, special, consequential, exemplary, or punitive damages, or any loss of data, picks,
+                  goodwill, or private pool funds arising out of or related to your use of (or inability to use)
+                  PocketPicks. In no event shall the total aggregate liability of PocketPicks and its operators for all
+                  claims arising out of or relating to PocketPicks or these Terms exceed the greater of{" "}
+                  <strong className="text-slate-900 dark:text-white">$100.00 USD</strong> or the total amount you paid
+                  directly to PocketPicks in the twelve (12) months preceding the claim.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Indemnification:</strong> You agree to defend,
+                  indemnify, and hold harmless PocketPicks and its operators from and against any third-party claims,
+                  liabilities, damages, losses, and reasonable expenses (including attorneys&apos; fees) arising out of
+                  or related to your misuse of PocketPicks, your violation of these Terms or applicable law, or any
+                  private pool, dues, or payout arrangement or dispute involving you and other users.
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                7. Governing Law &amp; Venue
               </h2>
               <p>
-                To the maximum extent permitted by law, PocketPicks and its operators shall not be liable for any
-                indirect, incidental, special, consequential, or punitive damages, or any loss of data, picks, or
-                private pool funds arising out of or related to your use of (or inability to use) the platform. We
-                reserve the right to suspend or terminate accounts or pools that violate these Terms or abuse the
-                platform, and you may delete your account at any time in <strong>Account Settings</strong>.
+                These Terms and any dispute arising out of or relating to PocketPicks shall be governed by and construed
+                in accordance with the laws of the <strong className="text-slate-900 dark:text-white">State of Vermont</strong>,
+                without regard to its conflict-of-law rules (except to the extent mandatory consumer-protection laws of
+                your jurisdiction apply). Any legal action or proceeding arising under these Terms shall be brought
+                exclusively in the state or federal courts located in the State of Vermont, and you consent to personal
+                jurisdiction and venue in those courts.
               </p>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                7. Changes &amp; Contact
+                8. Changes, General Terms &amp; Contact
               </h2>
               <p>
-                We may modify these Terms at any time by posting the updated Terms on this page with a revised
-                &ldquo;Last Updated&rdquo; date. Continued use of PocketPicks after changes are posted constitutes
-                acceptance of the updated Terms. Questions may be directed to{" "}
+                We may update these Terms from time to time. We will revise the &ldquo;Last Updated&rdquo; date above
+                when changes are posted, and for material changes we will notify you by email or through an in-app
+                notice. Your continued use of PocketPicks after changes take effect constitutes acceptance of the
+                updated Terms.
+              </p>
+              <p>
+                These Terms (together with the Privacy Policy) constitute the entire agreement between you and
+                PocketPicks regarding the platform. If any provision of these Terms is held unenforceable, that
+                provision will be modified or severed to the minimum extent necessary and the remaining provisions will
+                remain in full force and effect. Our failure to enforce any right or provision of these Terms does not
+                constitute a waiver of that right or provision. Questions may be directed to{" "}
                 <a
                   href="mailto:support@pocketpicks.app"
                   className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
