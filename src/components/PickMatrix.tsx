@@ -69,16 +69,24 @@ export function PickMatrix({
   }, []);
 
   const handleHeaderScroll = () => {
-    if (!headerScrollRef.current || !bodyScrollRef.current) return;
-    if (bodyScrollRef.current.scrollLeft !== headerScrollRef.current.scrollLeft) {
-      bodyScrollRef.current.scrollLeft = headerScrollRef.current.scrollLeft;
+    const h = headerScrollRef.current;
+    const b = bodyScrollRef.current;
+    if (!h || !b) return;
+    const max = Math.max(0, h.scrollWidth - h.clientWidth);
+    const clamped = Math.max(0, Math.min(h.scrollLeft, max));
+    if (b.scrollLeft !== clamped) {
+      b.scrollLeft = clamped;
     }
   };
 
   const handleBodyScroll = () => {
-    if (!headerScrollRef.current || !bodyScrollRef.current) return;
-    if (headerScrollRef.current.scrollLeft !== bodyScrollRef.current.scrollLeft) {
-      headerScrollRef.current.scrollLeft = bodyScrollRef.current.scrollLeft;
+    const h = headerScrollRef.current;
+    const b = bodyScrollRef.current;
+    if (!h || !b) return;
+    const max = Math.max(0, b.scrollWidth - b.clientWidth);
+    const clamped = Math.max(0, Math.min(b.scrollLeft, max));
+    if (h.scrollLeft !== clamped) {
+      h.scrollLeft = clamped;
     }
   };
 
@@ -676,7 +684,7 @@ export function PickMatrix({
             <div
               ref={headerScrollRef}
               onScroll={handleHeaderScroll}
-              className="overflow-x-auto no-scrollbar"
+              className="overflow-x-auto overscroll-x-none no-scrollbar"
             >
             <table
               className="w-full table-fixed text-center border-collapse tabular-nums"
@@ -774,7 +782,7 @@ export function PickMatrix({
         <div
           ref={bodyScrollRef}
           onScroll={handleBodyScroll}
-          className="overflow-x-auto custom-scrollbar rounded-b-2xl bg-white dark:bg-slate-900 border-x border-b border-slate-200 dark:border-slate-800 shadow-xs"
+          className="overflow-x-auto overscroll-x-none custom-scrollbar rounded-b-2xl bg-white dark:bg-slate-900 border-x border-b border-slate-200 dark:border-slate-800 shadow-xs"
         >
           <table
             className="w-full table-fixed text-center border-collapse tabular-nums"
