@@ -75,11 +75,23 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li>
                   <strong className="text-slate-900 dark:text-white">Technical, Local Storage &amp; Analytics Data:</strong>{" "}
-                  We use browser <code className="text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">localStorage</code>{" "}
-                  to remember your login session, theme preference, and cached league data for faster page loads. We
-                  process IP addresses transiently in server memory to enforce rate limits against automated abuse, and
-                  we use Vercel Web Analytics to collect aggregated, privacy-friendly page view metrics without
-                  third-party advertising cookies.
+                  We use your browser&apos;s local storage (similar to cookies) to keep you signed in, remember your
+                  theme preference, and cache league data so pages load faster. We do not use advertising or tracking
+                  cookies. To protect against automated abuse, we use IP addresses to enforce rate limits. We do not
+                  store IP addresses in our database (they are held only temporarily in server memory for up to an hour
+                  to enforce rate limits), though our service providers (such as Vercel and Google) may log them in the
+                  course of operating and securing their services. We also use Vercel Web Analytics to collect
+                  aggregated page view metrics—such as page URL, referrer, browser/OS/device type, and approximate
+                  country or region—without using cookies or tracking you across other websites. See{" "}
+                  <a
+                    href="https://vercel.com/docs/analytics/privacy-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                  >
+                    Vercel&apos;s documentation
+                  </a>{" "}
+                  for details.
                 </li>
               </ul>
             </section>
@@ -120,22 +132,43 @@ export default function PrivacyPolicyPage() {
                   members of that league.
                 </li>
                 <li>
+                  <strong className="text-slate-900 dark:text-white">Commissioners:</strong> Pool commissioners can see
+                  the members of their pools and can record dues and payout status for those members. Anyone with a
+                  direct league or pool link can view the information described above, so share links only with people
+                  you want to see your pool.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Payments:</strong> PocketPicks does not process,
+                  hold, or transfer money. If you or a commissioner use Venmo or another payment service to exchange
+                  money, that happens entirely outside PocketPicks and is governed by that provider&apos;s terms and
+                  privacy policy.
+                </li>
+                <li>
                   <strong className="text-slate-900 dark:text-white">Service Providers:</strong> We rely on trusted
                   infrastructure providers strictly to operate the platform: Google Firebase (authentication and
                   Cloud Firestore database), Resend (transactional email delivery), and Vercel (cloud hosting and
                   aggregated web analytics).
                 </li>
                 <li>
+                  <strong className="text-slate-900 dark:text-white">Third-Party Services:</strong> Our service
+                  providers and any third-party sites you visit through PocketPicks (including Venmo) have their own
+                  privacy policies, and we&apos;re not responsible for their practices.
+                </li>
+                <li>
                   <strong className="text-slate-900 dark:text-white">Legal Requirements:</strong> We may disclose
                   information if required to do so by law or valid legal process, or to protect the security and
                   integrity of our users and platform.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">No Sale or Sharing for Advertising:</strong> We do
+                  not sell your personal information or share it for cross-context behavioral advertising.
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                4. Email Preferences &amp; Account Deletion
+                4. Email Preferences, Account Deletion &amp; Retention
               </h2>
               <ul className="list-disc pl-5 space-y-2">
                 <li>
@@ -144,33 +177,79 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li>
                   <strong className="text-slate-900 dark:text-white">Updating or Deleting Your Account:</strong> You can
-                  update your display name, username, Venmo handle, or password—or permanently delete your account and
-                  associated profile, memberships, and picks—directly inside <strong>Account Settings</strong> at any
-                  time.
+                  update your display name, username, Venmo handle, or password, or permanently delete your account,
+                  directly in <strong>Account Settings</strong>. Deleting your account removes your login credentials,
+                  profile, pool memberships, and Pick&apos;em/Survivor picks, and transfers (or, if empty, deletes) any
+                  pools you commission. Incidental references already recorded inside shared pools—such as a display
+                  name on a Squares grid, bracket entry, past-champions list, or commissioner override audit log—may
+                  remain in those pools unless removed by the commissioner. Deleted data may remain in provider backups
+                  or system logs for up to 30 days before being permanently removed. We may retain limited information
+                  where required by law or to prevent abuse.
                 </li>
               </ul>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                5. Data Security &amp; Age Requirement
+                5. Your Rights &amp; Data Location
+              </h2>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Your Rights:</strong> Depending on where you live,
+                  you may have the right to access, correct, delete, or receive a copy of your personal information, and
+                  to object to or restrict certain processing. You can update or delete most of your information in{" "}
+                  <strong>Account Settings</strong>. For any other request, email{" "}
+                  <a
+                    href="mailto:support@pocketpicks.app"
+                    className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                  >
+                    support@pocketpicks.app
+                  </a>{" "}
+                  and we&apos;ll respond within 30 days. We won&apos;t discriminate against you for exercising these
+                  rights.
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">Where Your Data Is Processed:</strong> PocketPicks
+                  is operated from the United States, and our service providers (Google Firebase, Resend, and Vercel)
+                  process data in the United States and other countries. By using PocketPicks, you understand your
+                  information may be transferred to and stored in these locations. Where GDPR or UK data-protection law
+                  applies, we process personal information as necessary to perform our contract with you (operating your
+                  account and pools), for our legitimate interests (securing the platform and preventing abuse), and
+                  based on your consent where applicable (such as optional reminder emails, which you can turn off at
+                  any time).
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                6. Data Security &amp; Age Requirement
               </h2>
               <p>
                 We use HTTPS encryption in transit, Firebase Authentication password hashing, and server-side
                 authorization checks to safeguard your account. No internet transmission is 100% immune from risk, so
-                please use a strong, unique password. PocketPicks is intended for users aged 18 and older and does not
-                knowingly collect personal information from children under 13.
+                please use a strong, unique password. PocketPicks is intended only for users aged 18 and older. We do
+                not knowingly collect personal information from anyone under 18, and if we learn that we have, we will
+                delete it. If you believe a minor has created an account, contact us at{" "}
+                <a
+                  href="mailto:support@pocketpicks.app"
+                  className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                >
+                  support@pocketpicks.app
+                </a>
+                .
               </p>
             </section>
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                6. Changes &amp; Contact
+                7. Changes &amp; Contact
               </h2>
               <p>
-                We may update this Privacy Policy from time to time and will revise the &ldquo;Last Updated&rdquo; date
-                above when changes are posted. If you have questions about this Privacy Policy or your data, you can
-                contact us at{" "}
+                We may update this Privacy Policy from time to time. We will revise the &ldquo;Last Updated&rdquo; date
+                when changes are posted, and for material changes we will notify you by email or through an in-app
+                notice. Your continued use of PocketPicks after changes take effect means you accept the updated policy.
+                If you have questions about this Privacy Policy or your data, you can contact us at{" "}
                 <a
                   href="mailto:support@pocketpicks.app"
                   className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
