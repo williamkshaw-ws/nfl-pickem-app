@@ -240,28 +240,34 @@ export function computeClinchingAnalysis(
       const res = simulate(a, h);
       if (!res) continue;
       const tot = a + h;
-      const wName = res.winner.name;
+      const winners = res.coWinners && res.coWinners.length > 0 ? res.coWinners : [res.winner];
 
       if (a > h) {
         totalAwayCombos++;
-        if (!awayWinTally[wName]) {
-          awayWinTally[wName] = { minTot: tot, maxTot: tot, count: 0, homeMin: h, homeMax: h };
+        for (const w of winners) {
+          const wId = w.id;
+          if (!awayWinTally[wId]) {
+            awayWinTally[wId] = { minTot: tot, maxTot: tot, count: 0, homeMin: h, homeMax: h };
+          }
+          awayWinTally[wId].count++;
+          awayWinTally[wId].minTot = Math.min(awayWinTally[wId].minTot, tot);
+          awayWinTally[wId].maxTot = Math.max(awayWinTally[wId].maxTot, tot);
+          awayWinTally[wId].homeMin = Math.min(awayWinTally[wId].homeMin, h);
+          awayWinTally[wId].homeMax = Math.max(awayWinTally[wId].homeMax, h);
         }
-        awayWinTally[wName].count++;
-        awayWinTally[wName].minTot = Math.min(awayWinTally[wName].minTot, tot);
-        awayWinTally[wName].maxTot = Math.max(awayWinTally[wName].maxTot, tot);
-        awayWinTally[wName].homeMin = Math.min(awayWinTally[wName].homeMin, h);
-        awayWinTally[wName].homeMax = Math.max(awayWinTally[wName].homeMax, h);
       } else {
         totalHomeCombos++;
-        if (!homeWinTally[wName]) {
-          homeWinTally[wName] = { minTot: tot, maxTot: tot, count: 0, homeMin: h, homeMax: h };
+        for (const w of winners) {
+          const wId = w.id;
+          if (!homeWinTally[wId]) {
+            homeWinTally[wId] = { minTot: tot, maxTot: tot, count: 0, homeMin: h, homeMax: h };
+          }
+          homeWinTally[wId].count++;
+          homeWinTally[wId].minTot = Math.min(homeWinTally[wId].minTot, tot);
+          homeWinTally[wId].maxTot = Math.max(homeWinTally[wId].maxTot, tot);
+          homeWinTally[wId].homeMin = Math.min(homeWinTally[wId].homeMin, h);
+          homeWinTally[wId].homeMax = Math.max(homeWinTally[wId].homeMax, h);
         }
-        homeWinTally[wName].count++;
-        homeWinTally[wName].minTot = Math.min(homeWinTally[wName].minTot, tot);
-        homeWinTally[wName].maxTot = Math.max(homeWinTally[wName].maxTot, tot);
-        homeWinTally[wName].homeMin = Math.min(homeWinTally[wName].homeMin, h);
-        homeWinTally[wName].homeMax = Math.max(homeWinTally[wName].homeMax, h);
       }
     }
   }
@@ -277,14 +283,19 @@ export function computeClinchingAnalysis(
     }
 
     const overlapping = Object.values(allBranchStats).filter(
-      (other) => other !== stats && other.minTot === stats.minTot && other.maxTot === stats.maxTot
+      (other) =>
+        other !== stats &&
+        other.minTot === stats.minTot &&
+        other.maxTot === stats.maxTot &&
+        (other.homeMin !== stats.homeMin || other.homeMax !== stats.homeMax)
     );
     let tier2Suffix = "";
     if (overlapping.length > 0) {
       const otherHomeMax = Math.max(...overlapping.map((o) => o.homeMax));
+      const otherHomeMin = Math.min(...overlapping.map((o) => o.homeMin));
       if (stats.homeMax < otherHomeMax) {
         tier2Suffix = ` (${homeTeam.abbreviation} scores ≤ ${stats.homeMax})`;
-      } else {
+      } else if (stats.homeMin > otherHomeMin) {
         tier2Suffix = ` (${homeTeam.abbreviation} scores ≥ ${stats.homeMin})`;
       }
     }
@@ -308,34 +319,33 @@ export function computeClinchingAnalysis(
   const curHomeScore = Number(remainingGame.homeScore) || 0;
   const curLiveTotal = curAwayScore + curHomeScore;
 
-  const liveAliveSet = new Set<string>();
+  const liveAliveIds = new Set<string>();
   if (isGameLive) {
     for (let a = curAwayScore; a <= 75; a++) {
       for (let h = curHomeScore; h <= 75; h++) {
         if (a === h) continue;
         const res = simulate(a, h);
         if (res) {
-          liveAliveSet.add(res.winner.name);
-          if (res.coWinners) {
-            res.coWinners.forEach((cw) => liveAliveSet.add(cw.name));
-          }
+          const winners = res.coWinners && res.coWinners.length > 0 ? res.coWinners : [res.winner];
+          winners.forEach((w) => liveAliveIds.add(w.id));
         }
       }
     }
   }
 
-  let finalWinnerName = "";
+  const finalWinnerIds = new Set<string>();
   if (isGameFinal) {
     const finalRes = simulate(curAwayScore, curHomeScore);
     if (finalRes) {
-      finalWinnerName = finalRes.winner.name;
+      const winners = finalRes.coWinners && finalRes.coWinners.length > 0 ? finalRes.coWinners : [finalRes.winner];
+      winners.forEach((w) => finalWinnerIds.add(w.id));
     }
   }
 
   // Construct individual summaries
   const contenders: ContenderScenario[] = contenderPlayers.map((c) => {
-    const aStats = awayWinTally[c.user.name];
-    const hStats = homeWinTally[c.user.name];
+    const aStats = awayWinTally[c.user.id];
+    const hStats = homeWinTally[c.user.id];
     const canWinIfAway = Boolean(aStats && aStats.count > 0);
     const canWinIfHome = Boolean(hStats && hStats.count > 0);
 
@@ -365,14 +375,14 @@ export function computeClinchingAnalysis(
     let liveEliminationReason: string | undefined;
 
     if (isGameFinal) {
-      if (c.user.name === finalWinnerName) {
-        liveStatusLabel = "🏆 Weekly Winner";
+      if (finalWinnerIds.has(c.user.id)) {
+        liveStatusLabel = finalWinnerIds.size > 1 ? "🏆 Co-Winner (Tie)" : "🏆 Weekly Winner";
       } else {
         isLiveEliminated = true;
         liveStatusLabel = "Final (Eliminated)";
       }
     } else if (isGameLive) {
-      if (liveAliveSet.has(c.user.name)) {
+      if (liveAliveIds.has(c.user.id)) {
         liveStatusLabel = "Live Contender";
       } else {
         isLiveEliminated = true;
