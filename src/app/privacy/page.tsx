@@ -64,9 +64,9 @@ export default function PrivacyPolicyPage() {
               <ul className="list-disc pl-5 space-y-2">
                 <li>
                   <strong className="text-slate-900 dark:text-white">Account Information:</strong> When you register, we
-                  collect your display name, username, email address, and encrypted password credentials (managed via
-                  Google Firebase Authentication). You may also optionally save an avatar color and a Venmo username in
-                  your profile settings.
+                  collect your display name, username, email address, and password credentials (securely hashed and
+                  managed by Google Firebase Authentication). You may also optionally save an avatar color and a Venmo
+                  username in your profile settings.
                 </li>
                 <li>
                   <strong className="text-slate-900 dark:text-white">Pool &amp; Gameplay Data:</strong> We store the
@@ -74,15 +74,16 @@ export default function PrivacyPolicyPage() {
                   predictions, commissioner override audit logs, and commissioner-recorded dues/payout status flags.
                 </li>
                 <li>
-                  <strong className="text-slate-900 dark:text-white">Technical, Local Storage &amp; Analytics Data:</strong>{" "}
-                  We use your browser&apos;s local storage (similar to cookies) to keep you signed in, remember your
-                  theme preference, and cache league data so pages load faster. We do not use advertising or tracking
-                  cookies. To protect against automated abuse, we use IP addresses to enforce rate limits. We do not
-                  store IP addresses in our database (they are held only temporarily in server memory for up to an hour
-                  to enforce rate limits), though our service providers (such as Vercel and Google) may log them in the
-                  course of operating and securing their services. We also use Vercel Web Analytics to collect
-                  aggregated page view metrics—such as page URL, referrer, browser/OS/device type, and approximate
-                  country or region—without using cookies or tracking you across other websites. See{" "}
+                  <strong className="text-slate-900 dark:text-white">Technical, Browser Storage &amp; Analytics Data:</strong>{" "}
+                  We use your browser&apos;s storage (such as local storage and IndexedDB, similar to cookies) to keep
+                  you signed in, remember your theme preference, and cache league data so pages load faster. We do not
+                  use advertising or tracking cookies. To protect against automated abuse, we use IP addresses to
+                  enforce rate limits. We do not store IP addresses in our database (they are held only temporarily in
+                  server memory for up to an hour to enforce rate limits), though our service providers (such as Vercel
+                  and Google) may log them in the course of operating and securing their services. We also use Vercel
+                  Web Analytics to collect aggregated page view metrics—such as page URL, referrer, browser/OS/device
+                  type, and approximate country or region—without using cookies or tracking you across other websites.
+                  See{" "}
                   <a
                     href="https://vercel.com/docs/analytics/privacy-policy"
                     target="_blank"
@@ -119,29 +120,27 @@ export default function PrivacyPolicyPage() {
                 3. How Information Is Shared
               </h2>
               <p>
-                <strong className="text-slate-900 dark:text-white">We do not sell or rent your personal information.</strong>{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  We do not sell your personal information or share it for cross-context behavioral advertising.
+                </strong>{" "}
                 Information is shared only in the following limited contexts:
               </p>
               <ul className="list-disc pl-5 space-y-2">
                 <li>
                   <strong className="text-slate-900 dark:text-white">Within Pools &amp; Shared League Links:</strong>{" "}
                   Your display name, username, avatar badge, standings, and locked picks (revealed only according to
-                  each pool&apos;s kickoff/lock rules) are visible to other members of your pool and anyone viewing a
-                  direct league or pool link. Your email address is not publicly displayed on leaderboards. If a
-                  commissioner configures an optional Venmo handle for a league, that handle is shown only to signed-in
-                  members of that league.
+                  each pool&apos;s kickoff/lock rules) are visible to other members of your pool and anyone with a
+                  direct league or pool link, so share links only with people you want to see your pool. Your email
+                  address is not publicly displayed on leaderboards. If a commissioner configures an optional Venmo
+                  handle for a league, that handle is shown only to signed-in members of that league.
                 </li>
                 <li>
                   <strong className="text-slate-900 dark:text-white">Commissioners:</strong> Pool commissioners can see
-                  the members of their pools and can record dues and payout status for those members. Anyone with a
-                  direct league or pool link can view the information described above, so share links only with people
-                  you want to see your pool.
-                </li>
-                <li>
-                  <strong className="text-slate-900 dark:text-white">Payments:</strong> PocketPicks does not process,
-                  hold, or transfer money. If you or a commissioner use Venmo or another payment service to exchange
-                  money, that happens entirely outside PocketPicks and is governed by that provider&apos;s terms and
-                  privacy policy.
+                  the members of their pools (display name and username) and can record dues and payout status for those
+                  members. Member email addresses are not shown to commissioners; when a commissioner triggers a dues
+                  reminder email, PocketPicks sends it on their behalf without exposing member addresses (though the
+                  commissioner&apos;s own email address is included as the Reply-To address so members can reply
+                  directly).
                 </li>
                 <li>
                   <strong className="text-slate-900 dark:text-white">Service Providers:</strong> We rely on trusted
@@ -150,20 +149,19 @@ export default function PrivacyPolicyPage() {
                   aggregated web analytics).
                 </li>
                 <li>
-                  <strong className="text-slate-900 dark:text-white">Third-Party Services:</strong> Our service
-                  providers and any third-party sites you visit through PocketPicks (including Venmo) have their own
-                  privacy policies, and we&apos;re not responsible for their practices.
-                </li>
-                <li>
                   <strong className="text-slate-900 dark:text-white">Legal Requirements:</strong> We may disclose
                   information if required to do so by law or valid legal process, or to protect the security and
                   integrity of our users and platform.
                 </li>
-                <li>
-                  <strong className="text-slate-900 dark:text-white">No Sale or Sharing for Advertising:</strong> We do
-                  not sell your personal information or share it for cross-context behavioral advertising.
-                </li>
               </ul>
+              <p className="pt-1">
+                <strong className="text-slate-900 dark:text-white">Payments &amp; Third-Party Sites:</strong>{" "}
+                PocketPicks does not process, hold, or transfer money. If you or a commissioner use Venmo or another
+                payment service to exchange money, that happens entirely outside PocketPicks and is governed by that
+                provider&apos;s terms and privacy policy. Our service providers and any third-party sites you visit
+                through PocketPicks (including Venmo) have their own privacy policies, and we&apos;re not responsible
+                for their practices.
+              </p>
             </section>
 
             <section className="space-y-2.5">
@@ -182,9 +180,16 @@ export default function PrivacyPolicyPage() {
                   profile, pool memberships, and Pick&apos;em/Survivor picks, and transfers (or, if empty, deletes) any
                   pools you commission. Incidental references already recorded inside shared pools—such as a display
                   name on a Squares grid, bracket entry, past-champions list, or commissioner override audit log—may
-                  remain in those pools unless removed by the commissioner. Deleted data may remain in provider backups
-                  or system logs for up to 30 days before being permanently removed. We may retain limited information
-                  where required by law or to prevent abuse.
+                  remain in those pools unless removed by the commissioner. To request removal or anonymization of your
+                  name from a shared pool, email{" "}
+                  <a
+                    href="mailto:support@pocketpicks.app"
+                    className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                  >
+                    support@pocketpicks.app
+                  </a>
+                  . Deleted data may remain in provider backups or system logs for up to 30 days before being
+                  permanently removed. We may retain limited information where required by law or to prevent abuse.
                 </li>
               </ul>
             </section>
