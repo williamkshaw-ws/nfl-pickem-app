@@ -154,8 +154,8 @@ export default function TermsOfServicePage() {
               </h2>
               <p>
                 Game schedules, kickoff times, broadcast networks, and live scores are obtained from third-party
-                sports-media feeds for informational convenience only. PocketPicks does not display betting odds or
-                point spreads. PocketPicks does not guarantee uninterrupted uptime, real-time score accuracy, or
+                sports-media feeds for informational convenience only. PocketPicks does not store or display betting
+                odds or point spreads. PocketPicks does not guarantee uninterrupted uptime, real-time score accuracy, or
                 delivery of reminder emails, and is not responsible for missed picks due to network latency, schedule
                 changes, third-party API delays, or service interruptions.
               </p>

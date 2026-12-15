@@ -49,6 +49,28 @@ export function generateSeedData(): DatabaseSchema {
 let _cachedDb: DatabaseSchema | null = null;
 let _cachedDbMtime = 0;
 
+function stripOddsFromGames(games: Game[]): Game[] {
+  return games.map((g) => {
+    if (g && typeof g === "object" && "odds" in g) {
+      const copy = { ...(g as Game & { odds?: unknown }) };
+      delete copy.odds;
+      return copy;
+    }
+    return g;
+  });
+}
+
+function sanitizeDatabaseOdds(db: DatabaseSchema): DatabaseSchema {
+  if (db?.gamesByWeek && typeof db.gamesByWeek === "object") {
+    for (const [wk, games] of Object.entries(db.gamesByWeek)) {
+      if (Array.isArray(games)) {
+        db.gamesByWeek[Number(wk)] = stripOddsFromGames(games);
+      }
+    }
+  }
+  return db;
+}
+
 export function getDatabase(): DatabaseSchema {
   try {
     ensureDirectoryExists();
@@ -64,7 +86,7 @@ export function getDatabase(): DatabaseSchema {
       return _cachedDb;
     }
     const content = fs.readFileSync(DB_PATH, "utf-8");
-    _cachedDb = JSON.parse(content) as DatabaseSchema;
+    _cachedDb = sanitizeDatabaseOdds(JSON.parse(content) as DatabaseSchema);
     _cachedDbMtime = stat.mtimeMs;
     return _cachedDb;
   } catch (err) {
@@ -170,3 +192,5 @@ export function detectCurrentWeek(gamesByWeek: Record<number, Game[]>): number {
 
   return 18;
 }
+
+export { stripOddsFromGames };

@@ -8,7 +8,7 @@ import {
   isGameLocked,
   HttpError,
 } from "@/lib/server-auth";
-import { getDatabase, syncWeekFromEspn, detectCurrentWeek } from "@/lib/storage";
+import { getDatabase, syncWeekFromEspn, detectCurrentWeek, stripOddsFromGames } from "@/lib/storage";
 import { hashLeaguePassword } from "@/lib/league-password";
 import { calculateWeeklyResults, calculateSeasonStandings, calculateSurvivorStatus } from "@/lib/scoring";
 import { normalizeVenmoHandle } from "@/lib/payouts";
@@ -213,8 +213,9 @@ export async function GET(
             if (cachedDoc.exists) {
               const cachedGames = cachedDoc.data()?.games;
               if (Array.isArray(cachedGames) && cachedGames.length > 0 && cachedGames.every((g: any) => g.status?.completed)) {
-                gamesByWeek[w] = cachedGames;
-                finalizedPastWeeksCache[cacheKey] = cachedGames;
+                const cleanCachedGames = stripOddsFromGames(cachedGames);
+                gamesByWeek[w] = cleanCachedGames;
+                finalizedPastWeeksCache[cacheKey] = cleanCachedGames;
                 return;
               }
             }

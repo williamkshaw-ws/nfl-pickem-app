@@ -1,6 +1,6 @@
 import { adminDb } from "@/lib/server-auth";
 import { Resend } from "resend";
-import { getDatabase, detectCurrentWeek } from "@/lib/storage";
+import { getDatabase, detectCurrentWeek, stripOddsFromGames } from "@/lib/storage";
 import { fetchEspnWeekGames } from "@/lib/espn";
 
 function getResendClient() {
@@ -73,7 +73,7 @@ export async function processKickoffReminders({
     try {
       const cachedDoc = await db.collection("system_nfl_games").doc(String(activeWeek)).get();
       if (cachedDoc.exists && Array.isArray(cachedDoc.data()?.games) && cachedDoc.data()!.games.length > 0) {
-        weekGames = cachedDoc.data()!.games;
+        weekGames = stripOddsFromGames(cachedDoc.data()!.games);
       } else {
         const espnRes = await fetchEspnWeekGames(activeWeek, jsonDb.settings?.seasonYear || 2026);
         if (espnRes.games && espnRes.games.length > 0) {
