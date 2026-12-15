@@ -141,6 +141,7 @@ export async function GET(
       currentWeek: effectiveCurrentWeek,
       lockPolicy: rawSettings.lockPolicy || "game",
       autoPickPolicy: (rawSettings.autoPickPolicy || "none") as "none" | "home" | "away" | "record",
+      allowUserAutoPick: rawSettings.allowUserAutoPick !== false,
       tiebreakerRuleSummary: rawSettings.tiebreakerRuleSummary || "Closest to total points",
       eliminatorEnabled: rawSettings.eliminatorEnabled !== false,
       pickemEnabled: rawSettings.pickemEnabled !== false,
@@ -265,6 +266,7 @@ export async function GET(
           name: u.name || "Unknown",
           username: u.username || "",
           avatarColor: u.avatarColor || "bg-emerald-600",
+          autoPickPolicy: u.autoPickPolicy || "default",
         });
       });
     });
@@ -302,7 +304,7 @@ export async function GET(
 
     // Apply auto-picks for locked Pick'em games in activeWeek if configured
     const effectiveRawAllPicks =
-      settings.pickemEnabled !== false && settings.autoPickPolicy !== "none"
+      settings.pickemEnabled !== false
         ? applyAutoPicksToWeekPicks(
             gamesForWeek,
             users,
@@ -310,7 +312,8 @@ export async function GET(
             activeWeek,
             settings.autoPickPolicy,
             settings.lockPolicy,
-            now
+            now,
+            settings.allowUserAutoPick
           )
         : rawAllPicks;
 
@@ -393,7 +396,8 @@ export async function GET(
       activeWeek,
       settings.pickemEnabled !== false ? settings.autoPickPolicy : "none",
       settings.lockPolicy,
-      now
+      now,
+      settings.allowUserAutoPick
     );
 
     // Sanitize weekly results so other players' tiebreakers are not revealed before kickoff
@@ -413,7 +417,8 @@ export async function GET(
       rawAllPicks,
       settings.pickemEnabled !== false ? settings.autoPickPolicy : "none",
       settings.lockPolicy,
-      now
+      now,
+      settings.allowUserAutoPick
     );
 
     // Calculate Eliminator / Survivor pool status
@@ -522,6 +527,7 @@ export async function PUT(
       "currentWeek",
       "lockPolicy",
       "autoPickPolicy",
+      "allowUserAutoPick",
       "tiebreakerRuleSummary",
       "pickemEnabled",
       "eliminatorEnabled",
@@ -569,6 +575,13 @@ export async function PUT(
         case "autoPickPolicy": {
           if (value !== "none" && value !== "home" && value !== "away" && value !== "record") {
             throw new HttpError(400, "Invalid auto-pick policy");
+          }
+          sanitizedUpdates[key] = value;
+          break;
+        }
+        case "allowUserAutoPick": {
+          if (typeof value !== "boolean") {
+            throw new HttpError(400, "allowUserAutoPick must be true or false");
           }
           sanitizedUpdates[key] = value;
           break;

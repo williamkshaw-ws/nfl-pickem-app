@@ -10,7 +10,7 @@ export async function PATCH(request: Request) {
     enforceRateLimit(`profile-update:${caller.uid}`, 10, 10 * 60 * 1000, "Too many profile updates. Please wait a few minutes.");
 
     const body = await request.json();
-    const { name, username, avatarColor, emailNotifications, venmoHandle } = body || {};
+    const { name, username, avatarColor, emailNotifications, venmoHandle, autoPickPolicy } = body || {};
 
     if (!name || typeof name !== "string" || name.trim().length === 0) {
       throw new HttpError(400, "Name cannot be empty");
@@ -43,6 +43,13 @@ export async function PATCH(request: Request) {
 
     if (typeof emailNotifications === "boolean") {
       updateData.emailNotifications = emailNotifications;
+    }
+
+    if (typeof autoPickPolicy === "string") {
+      if (!["default", "none", "home", "away", "record"].includes(autoPickPolicy)) {
+        throw new HttpError(400, "Invalid auto-pick preference");
+      }
+      updateData.autoPickPolicy = autoPickPolicy;
     }
 
     if (avatarColor && typeof avatarColor === "string") {
@@ -114,6 +121,7 @@ export async function PATCH(request: Request) {
         avatarColor: updateData.avatarColor || undefined,
         emailNotifications: updateData.emailNotifications ?? false,
         venmoHandle: updateData.venmoHandle ?? "",
+        autoPickPolicy: updateData.autoPickPolicy ?? "default",
       },
     });
   } catch (err: any) {

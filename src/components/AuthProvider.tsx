@@ -16,6 +16,7 @@ interface AppUser {
   avatarColor?: string;
   emailNotifications?: boolean;
   venmoHandle?: string;
+  autoPickPolicy?: "default" | "none" | "home" | "away" | "record";
 }
 
 interface AuthContextType {
@@ -89,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           avatarColor: data.avatarColor || "bg-emerald-600",
           emailNotifications: data.emailNotifications ?? false,
           venmoHandle: data.venmoHandle || "",
+          autoPickPolicy: data.autoPickPolicy || "default",
         };
         setUser((prev) => {
           // Keep the same object reference when nothing changed so effects depending on `user` don't re-run
@@ -146,6 +148,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           avatarColor: cached?.avatarColor || "bg-emerald-600",
           emailNotifications: cached?.emailNotifications ?? false,
           venmoHandle: cached?.venmoHandle || "",
+          autoPickPolicy: cached?.autoPickPolicy || "default",
         });
         setLoading(false);
         fetchUserProfile(firebaseUser);

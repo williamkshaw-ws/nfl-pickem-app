@@ -72,6 +72,7 @@ export interface TiebreakerPrediction {
 }
 
 export type AutoPickPolicy = "none" | "home" | "away" | "record";
+export type UserAutoPickPreference = "default" | AutoPickPolicy;
 
 export interface UserPicks {
   userId: string;
@@ -88,6 +89,7 @@ export interface User {
   id: string;
   name: string;
   avatarColor: string;
+  autoPickPolicy?: UserAutoPickPreference;
   isAdmin?: boolean;
   createdAt: string;
 }
@@ -145,6 +147,7 @@ export interface LeagueSettings {
   currentWeek: number;
   lockPolicy: "week" | "day" | "game";
   autoPickPolicy?: AutoPickPolicy;
+  allowUserAutoPick?: boolean;
   tiebreakerRuleSummary: string;
   eliminatorEnabled?: boolean;
   pickemEnabled?: boolean;

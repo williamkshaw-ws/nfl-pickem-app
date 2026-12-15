@@ -1713,6 +1713,28 @@ export function CommissionerHub({
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">
                   Automatically fills in missed Pick&apos;em games once they lock (does not apply to Survivor).
                 </p>
+                <label className="flex items-start gap-2 mt-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={settings.allowUserAutoPick !== false}
+                    onChange={(e) => {
+                      const allow = e.target.checked;
+                      requestGuardedSettingsUpdate(
+                        { allowUserAutoPick: allow },
+                        allow ? "Allow Player Auto-Pick Preferences?" : "Enforce League Auto-Pick Rule?",
+                        `${activeWeekPickSubmitterCount} member${activeWeekPickSubmitterCount === 1 ? " has" : "s have"} already submitted Week ${activeWeek} picks. ${
+                          allow
+                            ? "Players will be able to customize or opt out of auto-picks in their User Settings."
+                            : "All players will strictly follow the league's auto-pick setting above."
+                        }`
+                      );
+                    }}
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 text-emerald-600 accent-emerald-600 shrink-0 cursor-pointer"
+                  />
+                  <span className="text-[11px] text-slate-600 dark:text-slate-300 font-medium leading-snug">
+                    Allow players to choose their own auto-pick rule (or opt out) in User Settings
+                  </span>
+                </label>
               </div>
             )}
 

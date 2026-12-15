@@ -76,6 +76,7 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
   const [venmoHandle, setVenmoHandle] = useState("");
   const [avatarColor, setAvatarColor] = useState("bg-emerald-600");
   const [emailNotifications, setEmailNotifications] = useState(false);
+  const [autoPickPolicy, setAutoPickPolicy] = useState<"default" | "none" | "home" | "away" | "record">("default");
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -125,6 +126,7 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
         setVenmoHandle(user.venmoHandle || "");
         if (user.avatarColor) setAvatarColor(user.avatarColor);
         setEmailNotifications(user.emailNotifications ?? false);
+        setAutoPickPolicy(user.autoPickPolicy || "default");
       }
 
       // Fetch latest user doc from Firestore if available
@@ -135,6 +137,9 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
             if (data.avatarColor) setAvatarColor(data.avatarColor);
             if (typeof data.emailNotifications === "boolean") setEmailNotifications(data.emailNotifications);
             if (typeof data.venmoHandle === "string") setVenmoHandle(data.venmoHandle);
+            if (typeof data.autoPickPolicy === "string") {
+              setAutoPickPolicy(data.autoPickPolicy as "default" | "none" | "home" | "away" | "record");
+            }
           }
         }).catch(() => {});
       }
@@ -206,6 +211,7 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
           avatarColor,
           emailNotifications,
           venmoHandle: cleanVenmo,
+          autoPickPolicy,
         }),
       });
 
@@ -528,6 +534,30 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
                   />
                   <div className="w-11 h-6 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
                 </label>
+              </div>
+
+              {/* Personal Auto-Pick Preference */}
+              <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2">
+                <label htmlFor="userAutoPickSelect" className="text-xs font-bold text-slate-900 dark:text-white block">
+                  Missed Pick Auto-Pick Preference (Pick&apos;em)
+                </label>
+                <select
+                  id="userAutoPickSelect"
+                  value={autoPickPolicy}
+                  onChange={(e) =>
+                    setAutoPickPolicy(e.target.value as "default" | "none" | "home" | "away" | "record")
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold text-xs focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="default">Use League Default</option>
+                  <option value="none">Off (Do not auto-pick for me)</option>
+                  <option value="home">Home Team</option>
+                  <option value="away">Away Team</option>
+                  <option value="record">Better Record (Fallback: Home team)</option>
+                </select>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Applies in leagues where the commissioner allows player auto-pick preferences. Does not apply to Survivor.
+                </p>
               </div>
 
               <div className="flex justify-end pt-1">

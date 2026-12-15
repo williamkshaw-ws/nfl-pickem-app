@@ -1,5 +1,6 @@
 import {
   AutoPickPolicy,
+  UserAutoPickPreference,
   Game,
   User,
   UserPicks,
@@ -41,19 +42,38 @@ export function resolveAutoPickTeamId(
 }
 
 /**
+ * Resolves a user's effective auto-pick policy given the league's rule and user's preference.
+ */
+export function resolveEffectiveAutoPickPolicy(
+  userPref?: UserAutoPickPreference,
+  leaguePolicy: AutoPickPolicy = "none",
+  allowUserAutoPick: boolean = true
+): AutoPickPolicy {
+  if (!allowUserAutoPick) return leaguePolicy || "none";
+  if (userPref && userPref !== "default") return userPref;
+  return leaguePolicy || "none";
+}
+
+/**
  * Returns a new picks array for `weekNumber` with auto-picks filled in for locked games
  * where a league member did not submit a pick.
  */
 export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
   games: Game[],
-  users: { id: string }[],
+  users: { id: string; autoPickPolicy?: UserAutoPickPreference }[],
   allPicks: T[],
   weekNumber: number,
   autoPickPolicy: AutoPickPolicy = "none",
   lockPolicy: string = "game",
-  now: number = Date.now()
+  now: number = Date.now(),
+  allowUserAutoPick: boolean = true
 ): T[] {
-  if (!autoPickPolicy || autoPickPolicy === "none" || games.length === 0) {
+  const anyUserOverride =
+    allowUserAutoPick && users.some((u) => u.autoPickPolicy && u.autoPickPolicy !== "default" && u.autoPickPolicy !== "none");
+  if ((!autoPickPolicy || autoPickPolicy === "none") && !anyUserOverride) {
+    return allPicks;
+  }
+  if (games.length === 0) {
     return allPicks;
   }
 
@@ -74,14 +94,24 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
 
   const updatedWeekPicks: T[] = [];
   for (const u of users) {
+    const effectivePolicy = resolveEffectiveAutoPickPolicy(
+      u.autoPickPolicy,
+      autoPickPolicy,
+      allowUserAutoPick
+    );
     const existing = weekPicksByUser.get(u.id);
+    if (effectivePolicy === "none") {
+      if (existing) updatedWeekPicks.push(existing);
+      continue;
+    }
+
     const nextPicks: Record<string, string> = { ...(existing?.picks || {}) };
     const autoIds = new Set<string>(existing?.autoPickedGameIds || []);
 
     let changed = false;
     for (const g of lockedGames) {
       if (!nextPicks[g.id]) {
-        const autoTeamId = resolveAutoPickTeamId(g, autoPickPolicy);
+        const autoTeamId = resolveAutoPickTeamId(g, effectivePolicy);
         if (autoTeamId) {
           nextPicks[g.id] = autoTeamId;
           autoIds.add(g.id);
@@ -130,7 +160,8 @@ export function calculateWeeklyResults(
   weekNumber: number,
   autoPickPolicy: AutoPickPolicy = "none",
   lockPolicy: string = "game",
-  now: number = Date.now()
+  now: number = Date.now(),
+  allowUserAutoPick: boolean = true
 ): WeeklyPlayerResult[] {
   const effectiveAllPicks = applyAutoPicksToWeekPicks(
     games,
@@ -139,7 +170,8 @@ export function calculateWeeklyResults(
     weekNumber,
     autoPickPolicy,
     lockPolicy,
-    now
+    now,
+    allowUserAutoPick
   );
   // Find the tiebreaker game (marked or last game by kickoff time)
   const tiebreakerGame =
@@ -367,7 +399,8 @@ export function calculateSeasonStandings(
   allPicks: UserPicks[],
   autoPickPolicy: AutoPickPolicy = "none",
   lockPolicy: string = "game",
-  now: number = Date.now()
+  now: number = Date.now(),
+  allowUserAutoPick: boolean = true
 ): SeasonPlayerStanding[] {
   // Find all weeks that have games
   const weekNumbers = Object.keys(allWeeksGames)
@@ -376,7 +409,9 @@ export function calculateSeasonStandings(
 
   // Apply auto-picks per week if enabled
   let effectiveAllPicks = allPicks;
-  if (autoPickPolicy && autoPickPolicy !== "none") {
+  const anyUserOverride =
+    allowUserAutoPick && users.some((u) => u.autoPickPolicy && u.autoPickPolicy !== "default" && u.autoPickPolicy !== "none");
+  if ((autoPickPolicy && autoPickPolicy !== "none") || anyUserOverride) {
     for (const weekNum of weekNumbers) {
       effectiveAllPicks = applyAutoPicksToWeekPicks(
         allWeeksGames[weekNum] || [],
@@ -385,7 +420,8 @@ export function calculateSeasonStandings(
         weekNum,
         autoPickPolicy,
         lockPolicy,
-        now
+        now,
+        allowUserAutoPick
       );
     }
   }

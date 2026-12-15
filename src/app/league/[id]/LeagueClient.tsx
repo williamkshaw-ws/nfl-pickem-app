@@ -34,7 +34,7 @@ const CommissionerHub = dynamic(
 );
 import { authFetch } from "@/lib/api-client";
 import { getPayoutConfig, formatMoney, describeDues, buildVenmoPayUrl } from "@/lib/payouts";
-import { calculateWeeklyResults } from "@/lib/scoring";
+import { calculateWeeklyResults, resolveEffectiveAutoPickPolicy } from "@/lib/scoring";
 
 const UserSettingsModal = dynamic(
   () => import("@/components/UserSettingsModal").then((m) => m.UserSettingsModal),
@@ -352,7 +352,9 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
         prev.allPicks,
         week,
         prev.settings.pickemEnabled !== false ? (prev.settings.autoPickPolicy || "none") : "none",
-        prev.settings.lockPolicy
+        prev.settings.lockPolicy,
+        Date.now(),
+        prev.settings.allowUserAutoPick !== false
       );
       const nextActiveUserPicks = prev.allPicks.find(
         (p) => p.userId === prev.currentUserId && p.week === week
@@ -1045,17 +1047,26 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
                       <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 opacity-75" />
                       <span>
                         Next lock: {formatKickoffDetail(unsubmittedStatus.earliestLockTime, currentTime)}
-                        {unsubmittedStatus.missingSurvivor
-                          ? " • Missed Survivor = eliminated"
-                          : data.settings.autoPickPolicy && data.settings.autoPickPolicy !== "none"
-                          ? ` • Missed picks auto-pick (${
-                              data.settings.autoPickPolicy === "home"
+                        {(() => {
+                          if (unsubmittedStatus.missingSurvivor) {
+                            return " • Missed Survivor = eliminated";
+                          }
+                          const effectiveAuto = resolveEffectiveAutoPickPolicy(
+                            user?.autoPickPolicy,
+                            data.settings.autoPickPolicy || "none",
+                            data.settings.allowUserAutoPick !== false
+                          );
+                          if (effectiveAuto !== "none") {
+                            const label =
+                              effectiveAuto === "home"
                                 ? "Home"
-                                : data.settings.autoPickPolicy === "away"
+                                : effectiveAuto === "away"
                                 ? "Away"
-                                : "Better Record"
-                            })`
-                          : " • Missed picks = 0 pts"}
+                                : "Better Record";
+                            return ` • Missed picks auto-pick (${label})`;
+                          }
+                          return " • Missed picks = 0 pts";
+                        })()}
                       </span>
                     </div>
                   </div>
