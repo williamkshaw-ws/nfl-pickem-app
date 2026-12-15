@@ -57,6 +57,7 @@ import {
   ExternalLink,
   HelpCircle,
   X,
+  ChevronDown,
 } from "lucide-react";
 import { WeeklyPicks } from "./WeeklyPicks";
 import { authFetch } from "@/lib/api-client";
@@ -1976,18 +1977,21 @@ export function CommissionerHub({
                   <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
                     Winner
                   </label>
-                  <select
-                    value={champMemberId}
-                    onChange={(e) => setChampMemberId(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  >
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
-                    <option value="__custom__">Other / Custom Name...</option>
-                  </select>
+                  <div className="relative">
+                    <select
+                      value={champMemberId}
+                      onChange={(e) => setChampMemberId(e.target.value)}
+                      className="w-full appearance-none bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-8 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    >
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                      <option value="__custom__">Other / Custom Name...</option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                  </div>
                 </div>
 
                 {champMemberId === "__custom__" && (
