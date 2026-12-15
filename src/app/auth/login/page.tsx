@@ -199,10 +199,10 @@ export default function Login() {
   };
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && user && user.username && !oauthSetupUser) {
       navigateToLeagueOrHome(user.id);
     }
-  }, [user, authLoading]);
+  }, [user, authLoading, oauthSetupUser]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

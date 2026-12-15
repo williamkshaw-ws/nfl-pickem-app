@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
@@ -31,6 +32,7 @@ const nextConfig: NextConfig = {
               "img-src 'self' data: blob: https://a.espncdn.com https://static.www.nfl.com",
               "font-src 'self' data:",
               "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://site.api.espn.com",
+              "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
               "worker-src 'self' blob:",
               "frame-ancestors 'none'",
               "object-src 'none'",
