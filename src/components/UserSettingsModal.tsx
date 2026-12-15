@@ -18,7 +18,15 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { auth, db } from "@/lib/firebase";
-import { updatePassword, signOut, EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
+import {
+  updatePassword,
+  signOut,
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  OAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+} from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { authFetch } from "@/lib/api-client";
 
@@ -269,13 +277,16 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
     }
   };
 
+  const hasPasswordProvider =
+    auth.currentUser?.providerData?.some((p) => p.providerId === "password") ?? true;
+
   const handleDeleteUser = async () => {
     if (deleteConfirmationText.trim() !== "DELETE") {
       setDeleteError('Please type "DELETE" to confirm account deletion.');
       return;
     }
 
-    if (!deletePassword) {
+    if (hasPasswordProvider && !deletePassword) {
       setDeleteError("Please enter your current account password to confirm deletion.");
       return;
     }
@@ -284,9 +295,15 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
     setDeleteError("");
 
     try {
-      if (user?.email && auth.currentUser) {
-        const credential = EmailAuthProvider.credential(user.email, deletePassword);
-        await reauthenticateWithCredential(auth.currentUser, credential);
+      if (auth.currentUser) {
+        if (hasPasswordProvider && user?.email) {
+          const credential = EmailAuthProvider.credential(user.email, deletePassword);
+          await reauthenticateWithCredential(auth.currentUser, credential);
+        } else {
+          const isApple = auth.currentUser.providerData.some((p) => p.providerId === "apple.com");
+          const provider = isApple ? new OAuthProvider("apple.com") : new GoogleAuthProvider();
+          await reauthenticateWithPopup(auth.currentUser, provider);
+        }
       }
 
       const res = await authFetch("/api/user/delete", {
@@ -678,27 +695,33 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
                 </button>
               ) : (
                 <div className="pt-2 space-y-3 p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-rose-300 dark:border-rose-900">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Current Password (to verify your identity):
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showDeletePassword ? "text" : "password"}
-                        value={deletePassword}
-                        onChange={(e) => setDeletePassword(e.target.value)}
-                        placeholder="Enter your current password"
-                        className="w-full px-3 py-2 pr-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowDeletePassword(!showDeletePassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                      >
-                        {showDeletePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
+                  {hasPasswordProvider ? (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Current Password (to verify your identity):
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showDeletePassword ? "text" : "password"}
+                          value={deletePassword}
+                          onChange={(e) => setDeletePassword(e.target.value)}
+                          placeholder="Enter your current password"
+                          className="w-full px-3 py-2 pr-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowDeletePassword(!showDeletePassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                        >
+                          {showDeletePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      You&apos;ll be asked to re-confirm with your sign-in provider before your account is deleted.
+                    </p>
+                  )}
 
                   <div>
                     <p className="text-xs font-bold text-rose-600 dark:text-rose-400 mb-1">
@@ -728,7 +751,7 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
                     </button>
                     <button
                       type="button"
-                      disabled={deleteLoading || deleteConfirmationText.trim() !== "DELETE" || !deletePassword}
+                      disabled={deleteLoading || deleteConfirmationText.trim() !== "DELETE" || (hasPasswordProvider && !deletePassword)}
                       onClick={handleDeleteUser}
                       className="px-4 py-1.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white rounded-lg font-bold text-xs shadow-sm transition flex items-center gap-1.5"
                     >
