@@ -124,5 +124,9 @@ export function summarizeOverrideChanges(
     }
   }
 
+  if (changes.length === 0 && !prevTb && !nextTb) {
+    changes.push("Tiebreaker added");
+  }
+
   return changes;
 }
