@@ -1,9 +1,11 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { User as FirebaseUser, onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
+import { CompleteOAuthProfileModal } from "@/components/CompleteOAuthProfileModal";
 
 interface AppUser {
   id: string;
@@ -65,8 +67,10 @@ function clearSignedInCaches() {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileCheckedUid, setProfileCheckedUid] = useState<string | null>(null);
 
   const fetchUserProfile = async (firebaseUser: FirebaseUser) => {
     try {
@@ -92,6 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return profile;
         });
         writeCachedProfile(profile);
+        setProfileCheckedUid(firebaseUser.uid);
         return;
       }
     } catch (err) {
@@ -100,6 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Profile doc missing or unreadable: fall back to auth basics (only if nothing set yet)
     if (auth.currentUser?.uid !== firebaseUser.uid) return;
+    setProfileCheckedUid(firebaseUser.uid);
     setUser((prev) =>
       prev && prev.id === firebaseUser.uid
         ? prev
@@ -145,6 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fetchUserProfile(firebaseUser);
       } else {
         setUser(null);
+        setProfileCheckedUid(null);
         clearSignedInCaches();
         setLoading(false);
       }
@@ -153,9 +160,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
+  const isAuthOrLegalRoute =
+    pathname?.startsWith("/auth/") || pathname === "/terms" || pathname === "/privacy";
+  const needsGlobalUsernameSetup =
+    !loading &&
+    !!user &&
+    user.emailVerified &&
+    !user.username &&
+    profileCheckedUid === user.id &&
+    !isAuthOrLegalRoute;
+
   return (
     <AuthContext.Provider value={{ user, loading, refreshUser }}>
       {children}
+      {needsGlobalUsernameSetup && user && (
+        <CompleteOAuthProfileModal
+          initialName={user.name}
+          email={user.email}
+          onComplete={() => {}}
+        />
+      )}
     </AuthContext.Provider>
   );
 }

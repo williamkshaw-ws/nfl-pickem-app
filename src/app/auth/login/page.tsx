@@ -10,6 +10,8 @@ import { Eye, EyeOff, X, ArrowRight, Loader2, Sparkles } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { extractSquaresCode } from "@/lib/squares-validation";
 import { prefetchLeagueIntoCache } from "@/lib/api-client";
+import { OAuthButtons, OAuthSignInResult } from "@/components/OAuthButtons";
+import { CompleteOAuthProfileModal } from "@/components/CompleteOAuthProfileModal";
 
 export default function Login() {
   const router = useRouter();
@@ -25,6 +27,7 @@ export default function Login() {
   const [joinCode, setJoinCode] = useState<string | null>(null);
   const [joinDetails, setJoinDetails] = useState<{ type: string; title: string } | null>(null);
   const [createParam, setCreateParam] = useState<string | null>(null);
+  const [oauthSetupUser, setOauthSetupUser] = useState<{ name: string; email: string; uid: string } | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -311,6 +314,19 @@ export default function Login() {
     }
   };
 
+  const handleOAuthSuccess = async (result: OAuthSignInResult) => {
+    setError("");
+    if (result.needsProfileSetup) {
+      setOauthSetupUser({
+        uid: result.user.uid,
+        name: result.user.displayName || "",
+        email: result.user.email || "",
+      });
+      return;
+    }
+    await navigateToLeagueOrHome(result.user.uid);
+  };
+
   const handleForgotPassword = async () => {
     setError("");
     setResetMessage("");
@@ -391,7 +407,14 @@ export default function Login() {
           </div>
         )}
 
-        <form onSubmit={handleLogin} className="space-y-4">
+        <OAuthButtons
+          onSuccess={handleOAuthSuccess}
+          onError={(msg) => setError(msg)}
+          disabled={loading}
+          dividerLabel="or log in with email"
+        />
+
+        <form onSubmit={handleLogin} className="space-y-4 mt-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
               Email or Username
@@ -505,6 +528,18 @@ export default function Login() {
           </Link>
         </p>
       </div>
+
+      {oauthSetupUser && (
+        <CompleteOAuthProfileModal
+          initialName={oauthSetupUser.name}
+          email={oauthSetupUser.email}
+          onComplete={async () => {
+            const uid = oauthSetupUser.uid;
+            setOauthSetupUser(null);
+            await navigateToLeagueOrHome(uid);
+          }}
+        />
+      )}
     </div>
   );
 }

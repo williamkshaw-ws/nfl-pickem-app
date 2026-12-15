@@ -41,6 +41,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { GameSwitcherDropdown } from "@/components/GameSwitcherDropdown";
 import { useUserAllPools } from "@/lib/useUserAllPools";
 import { extractSquaresCode } from "@/lib/squares-validation";
+import { OAuthButtons } from "@/components/OAuthButtons";
 import { prefetchLeagueIntoCache } from "@/lib/api-client";
 
 const UserSettingsModal = dynamic(
@@ -2520,7 +2521,19 @@ export function LandingPage() {
               </div>
             )}
 
-            <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+            <div className="mt-6">
+              <OAuthButtons
+                onSuccess={() => {
+                  setLoginError("");
+                  setShowLoginModal(false);
+                }}
+                onError={(msg) => setLoginError(msg)}
+                disabled={loginLoading}
+                dividerLabel="or sign in with email"
+              />
+            </div>
+
+            <form onSubmit={handleLoginSubmit} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
                   Username or Email

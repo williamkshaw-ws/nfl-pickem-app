@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff, X, Sparkles, ArrowRight } from "lucide-react";
 import { extractSquaresCode } from "@/lib/squares-validation";
+import { OAuthButtons, OAuthSignInResult } from "@/components/OAuthButtons";
+import { CompleteOAuthProfileModal } from "@/components/CompleteOAuthProfileModal";
 
 export default function Register() {
   const router = useRouter();
@@ -25,6 +27,7 @@ export default function Register() {
   const [joinDetails, setJoinDetails] = useState<{ type: string; title: string } | null>(null);
   const [createParam, setCreateParam] = useState<string | null>(null);
   const [redirectParam, setRedirectParam] = useState<string | null>(null);
+  const [oauthSetupUser, setOauthSetupUser] = useState<{ name: string; email: string } | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -176,6 +179,30 @@ export default function Register() {
     }
   };
 
+  const finishOAuthNavigation = () => {
+    if (redirectParam && redirectParam.startsWith("/")) {
+      router.replace(redirectParam);
+    } else if (joinCode) {
+      router.replace(`/?join=${encodeURIComponent(joinCode)}`);
+    } else if (createParam) {
+      router.replace(`/${createParam}`);
+    } else {
+      router.replace("/");
+    }
+  };
+
+  const handleOAuthSuccess = async (result: OAuthSignInResult) => {
+    setError("");
+    if (result.needsProfileSetup) {
+      setOauthSetupUser({
+        name: result.user.displayName || "",
+        email: result.user.email || "",
+      });
+      return;
+    }
+    finishOAuthNavigation();
+  };
+
   if (sentVerification) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-4 transition-colors">
@@ -235,7 +262,14 @@ export default function Register() {
           </div>
         )}
 
-        <form onSubmit={handleRegister} className="space-y-4">
+        <OAuthButtons
+          onSuccess={handleOAuthSuccess}
+          onError={(msg) => setError(msg)}
+          disabled={loading}
+          dividerLabel="or sign up with email"
+        />
+
+        <form onSubmit={handleRegister} className="space-y-4 mt-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Full Name</label>
             <input
@@ -390,6 +424,17 @@ export default function Register() {
           </Link>
         </p>
       </div>
+
+      {oauthSetupUser && (
+        <CompleteOAuthProfileModal
+          initialName={oauthSetupUser.name}
+          email={oauthSetupUser.email}
+          onComplete={async () => {
+            setOauthSetupUser(null);
+            finishOAuthNavigation();
+          }}
+        />
+      )}
     </div>
   );
 }
