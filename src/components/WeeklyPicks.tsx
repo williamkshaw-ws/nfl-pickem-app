@@ -77,6 +77,7 @@ export function WeeklyPicks({
     !isCommissionerEditMode && leagueId && currentUser?.id
       ? `pocketpicks_draft_v1:${leagueId}:${currentUser.id}:w${activeWeek}`
       : null;
+  const hydratedDraftKeyRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     let basePicks = existingPicks?.picks || {};
@@ -117,6 +118,7 @@ export function WeeklyPicks({
     setAwayScoreInput(baseAway);
     setEliminatorPick(baseElim);
     setSaveSuccess(false);
+    hydratedDraftKeyRef.current = draftStorageKey;
   }, [existingPicks, activeWeek, draftStorageKey]);
 
   const isDirty = React.useMemo(() => {
@@ -157,7 +159,11 @@ export function WeeklyPicks({
   // Notify parent of dirty state changes & autosave draft to localStorage
   useEffect(() => {
     onDirtyChange?.(isDirty);
-    if (draftStorageKey && typeof window !== "undefined") {
+    if (
+      draftStorageKey &&
+      hydratedDraftKeyRef.current === draftStorageKey &&
+      typeof window !== "undefined"
+    ) {
       try {
         if (isDirty) {
           localStorage.setItem(

@@ -397,6 +397,11 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
 
   const handleDiscardAndLeave = () => {
     const nextNav = pendingNavigation;
+    if (typeof window !== "undefined" && leagueId && user?.id) {
+      try {
+        localStorage.removeItem(`pocketpicks_draft_v1:${leagueId}:${user.id}:w${activeWeek}`);
+      } catch {}
+    }
     setHasUnsavedChanges(false);
     setShowUnsavedModal(false);
     setPendingNavigation(null);
@@ -1088,6 +1093,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
             <div id="weekly-picks-container" className="mt-8">
               {activeTab === "picks" && (
                 <WeeklyPicks
+                  key={`${leagueId}_${activeWeek}`}
                   leagueId={leagueId}
                   games={data.gamesByWeek[activeWeek] || []}
                   activeWeek={activeWeek}
