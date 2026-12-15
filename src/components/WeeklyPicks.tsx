@@ -570,9 +570,9 @@ export function WeeklyPicks({
               {/* Teams Matchup Row */}
               <div className="flex flex-col sm:flex-row items-stretch sm:divide-x divide-y sm:divide-y-0 divide-slate-100 dark:divide-slate-800">
                 {[
-                  { team: game.awayTeam, score: game.awayScore, selected: awaySelected, isWinner: isAwayWinner, fallback: "Away", isAway: true },
-                  { team: game.homeTeam, score: game.homeScore, selected: homeSelected, isWinner: isHomeWinner, fallback: "Home", isAway: false },
-                ].map(({ team, score, selected, isWinner, fallback, isAway }) => {
+                  { team: game.awayTeam, score: game.awayScore, selected: awaySelected, isWinner: isAwayWinner, fallback: "Away" },
+                  { team: game.homeTeam, score: game.homeScore, selected: homeSelected, isWinner: isHomeWinner, fallback: "Home" },
+                ].map(({ team, score, selected, isWinner, fallback }, idx) => {
                   const isPickWrong = selected && isCompleted && !isWinner;
                   const isPickWon = selected && isCompleted && isWinner;
 
@@ -599,51 +599,59 @@ export function WeeklyPicks({
                     : "text-slate-900 dark:text-white";
 
                   return (
-                    <div
-                      key={team.id}
-                      role={rowInteractive ? "button" : undefined}
-                      tabIndex={rowInteractive ? 0 : undefined}
-                      onClick={() => handlePickSelect(game.id, team.id, isGameLocked)}
-                      className={`flex-1 min-w-0 p-3 flex items-center justify-between transition-colors ${itemRowClass} ${
-                        rowInteractive ? "cursor-pointer" : "cursor-default"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="p-0.5 rounded-md dark:bg-white/10 dark:backdrop-blur-xs flex items-center justify-center shrink-0">
-                          <TeamLogo
-                            src={team.logo}
-                            alt={team.abbreviation || team.name}
-                            width={28}
-                            height={28}
-                            className="w-7 h-7 object-contain shrink-0"
-                          />
+                    <React.Fragment key={team.id}>
+                      {idx === 1 && (
+                        <div
+                          aria-hidden="true"
+                          className="flex items-center justify-center bg-slate-50/70 dark:bg-slate-800/40 text-[11px] font-black text-slate-400 dark:text-slate-500 py-1 sm:py-0 sm:w-9 shrink-0 select-none"
+                        >
+                          @
                         </div>
-                        <div className="text-left min-w-0">
-                          <div className={`text-sm font-bold leading-tight truncate ${itemTextClass}`}>
-                            {isAway && <span className="text-slate-400 dark:text-slate-500 font-semibold mr-1">@</span>}
-                            {team.displayName}
+                      )}
+                      <div
+                        role={rowInteractive ? "button" : undefined}
+                        tabIndex={rowInteractive ? 0 : undefined}
+                        onClick={() => handlePickSelect(game.id, team.id, isGameLocked)}
+                        className={`flex-1 min-w-0 p-3 flex items-center justify-between transition-colors ${itemRowClass} ${
+                          rowInteractive ? "cursor-pointer" : "cursor-default"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="p-0.5 rounded-md dark:bg-white/10 dark:backdrop-blur-xs flex items-center justify-center shrink-0">
+                            <TeamLogo
+                              src={team.logo}
+                              alt={team.abbreviation || team.name}
+                              width={28}
+                              height={28}
+                              className="w-7 h-7 object-contain shrink-0"
+                            />
                           </div>
-                          <div className="text-[10px] text-slate-500 dark:text-slate-400">{team.record || fallback}</div>
+                          <div className="text-left min-w-0">
+                            <div className={`text-sm font-bold leading-tight truncate ${itemTextClass}`}>
+                              {team.displayName}
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">{team.record || fallback}</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          {renderSurvivorButton(team.id, selected, isGameLocked)}
+                          {selected && !isSurvivorOnly && (
+                            isPickWrong ? (
+                              <XCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
+                            ) : isPickWon ? (
+                              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            ) : (
+                              <CheckCircle2 className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
+                            )
+                          )}
+                          {(isCompleted || isLive) && typeof score === "number" && (
+                            <span className={`text-lg font-black min-w-[28px] text-right tabular-nums ${isWinner ? "text-slate-900 dark:text-white" : "text-slate-400 dark:text-slate-500"}`}>
+                              {score}
+                            </span>
+                          )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        {renderSurvivorButton(team.id, selected, isGameLocked)}
-                        {selected && !isSurvivorOnly && (
-                          isPickWrong ? (
-                            <XCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
-                          ) : isPickWon ? (
-                            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          ) : (
-                            <CheckCircle2 className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
-                          )
-                        )}
-                        {(isCompleted || isLive) && typeof score === "number" && (
-                          <span className={`text-lg font-black min-w-[28px] text-right tabular-nums ${isWinner ? "text-slate-900 dark:text-white" : "text-slate-400 dark:text-slate-500"}`}>
-                            {score}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                    </React.Fragment>
                   );
                 })}
               </div>
