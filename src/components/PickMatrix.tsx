@@ -1011,6 +1011,7 @@ export function PickMatrix({
 
                         const isSurvivorPick = eliminatorEnabled && stat.elimPickTeamId === pickedTeamId && !isHidden;
                         const isAwayPick = Boolean(pickedTeam && pickedTeam.id === game.awayTeam.id && !isHidden);
+                        const isAutoPick = Boolean(stat.userPickRecord?.autoPickedGameIds?.includes(game.id) && !isHidden);
 
                         return (
                           <td
@@ -1044,7 +1045,7 @@ export function PickMatrix({
                               </span>
                             ) : pickedTeam ? (
                               <div
-                                title={`${pickedTeam.displayName} (${isAwayPick ? "Away" : "Home"})`}
+                                title={`${pickedTeam.displayName} (${isAwayPick ? "Away" : "Home"})${isAutoPick ? " • Auto-picked" : ""}`}
                                 className={`group relative py-1 px-1 rounded flex flex-col items-center justify-center transition-all w-full ${
                                   isSurvivorPick
                                     ? isFinal
@@ -1080,6 +1081,11 @@ export function PickMatrix({
                                 />
                                 <div className="flex items-center justify-center gap-0.5 mt-0.5 leading-none">
                                   <span className="text-[10px] tracking-tight">{pickedTeam.abbreviation}</span>
+                                  {isAutoPick && (
+                                    <span className="text-[7px] font-black uppercase tracking-tighter text-sky-600 dark:text-sky-400">
+                                      AUTO
+                                    </span>
+                                  )}
                                   {isSurvivorPick && isFinal && isCorrect && (
                                     <span
                                       className="w-2 h-2 rounded-full bg-amber-400 ring-1 ring-amber-500 shadow-2xs shrink-0 inline-block"

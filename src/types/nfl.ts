@@ -71,10 +71,13 @@ export interface TiebreakerPrediction {
   totalScore: number;     // homeScore + awayScore
 }
 
+export type AutoPickPolicy = "none" | "home" | "away" | "record";
+
 export interface UserPicks {
   userId: string;
   week: number;
   picks: Record<string, string>; // gameId -> selectedTeamId
+  autoPickedGameIds?: string[]; // gameIds auto-filled after lock
   tiebreaker?: TiebreakerPrediction;
   eliminatorPick?: string;
   submittedAt: string;
@@ -141,6 +144,7 @@ export interface LeagueSettings {
   seasonYear: number;
   currentWeek: number;
   lockPolicy: "week" | "day" | "game";
+  autoPickPolicy?: AutoPickPolicy;
   tiebreakerRuleSummary: string;
   eliminatorEnabled?: boolean;
   pickemEnabled?: boolean;

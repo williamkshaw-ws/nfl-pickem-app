@@ -62,6 +62,7 @@ export async function POST(request: Request) {
         seasonYear: 2026,
         currentWeek: activeWeekDetected,
         lockPolicy: "game",
+        autoPickPolicy: "none",
         tiebreakerRuleSummary: "Closest to total points",
         pickemEnabled: format === "pickem" || format === "both",
         eliminatorEnabled: format === "survivor" || format === "both",

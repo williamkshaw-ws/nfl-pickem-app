@@ -1687,6 +1687,35 @@ export function CommissionerHub({
               </select>
             </div>
 
+            {/* Missed Pick Auto-Pick Rule (Pick'em) */}
+            {settings.pickemEnabled !== false && (
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Missed Pick Auto-Pick (Pick&apos;em)
+                </label>
+                <select
+                  value={settings.autoPickPolicy || "none"}
+                  onChange={(e) => {
+                    const nextAuto = e.target.value as "none" | "home" | "away" | "record";
+                    requestGuardedSettingsUpdate(
+                      { autoPickPolicy: nextAuto },
+                      "Change Auto-Pick Rule?",
+                      `${activeWeekPickSubmitterCount} member${activeWeekPickSubmitterCount === 1 ? " has" : "s have"} already submitted Week ${activeWeek} picks. Changing the auto-pick rule will immediately update any locked games with missed picks in Week ${activeWeek}.`
+                    );
+                  }}
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="none">Off (Missed picks score 0 pts)</option>
+                  <option value="home">Home Team (Auto-pick home team at lock)</option>
+                  <option value="away">Away Team (Auto-pick away team at lock)</option>
+                  <option value="record">Better Record (Fallback: Home team)</option>
+                </select>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">
+                  Automatically fills in missed Pick&apos;em games once they lock (does not apply to Survivor).
+                </p>
+              </div>
+            )}
+
             {/* League Password */}
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between mb-1.5">

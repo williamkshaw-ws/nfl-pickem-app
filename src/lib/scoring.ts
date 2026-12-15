@@ -1,4 +1,5 @@
 import {
+  AutoPickPolicy,
   Game,
   User,
   UserPicks,
@@ -7,6 +8,112 @@ import {
   TiebreakerStats,
   isPickCorrect,
 } from "@/types/nfl";
+import { isGameLockedClient } from "@/lib/game-lock";
+
+function parseTeamWinPct(record?: string): number {
+  if (!record || typeof record !== "string") return -1;
+  const parts = record.trim().split("-").map((n) => parseInt(n, 10));
+  if (parts.length < 2 || parts.some((n) => Number.isNaN(n) || n < 0)) return -1;
+  const wins = parts[0];
+  const losses = parts[1];
+  const ties = parts[2] || 0;
+  const total = wins + losses + ties;
+  return total > 0 ? (wins + ties * 0.5) / total : -1;
+}
+
+/**
+ * Resolves the team ID to auto-pick for a missed Pick'em game.
+ */
+export function resolveAutoPickTeamId(
+  game: Game,
+  policy: AutoPickPolicy = "none"
+): string | undefined {
+  if (!policy || policy === "none") return undefined;
+  if (policy === "home") return game.homeTeam.id;
+  if (policy === "away") return game.awayTeam.id;
+  if (policy === "record") {
+    const homePct = parseTeamWinPct(game.homeTeam.record);
+    const awayPct = parseTeamWinPct(game.awayTeam.record);
+    if (awayPct > homePct) return game.awayTeam.id;
+    return game.homeTeam.id;
+  }
+  return undefined;
+}
+
+/**
+ * Returns a new picks array for `weekNumber` with auto-picks filled in for locked games
+ * where a league member did not submit a pick.
+ */
+export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
+  games: Game[],
+  users: { id: string }[],
+  allPicks: T[],
+  weekNumber: number,
+  autoPickPolicy: AutoPickPolicy = "none",
+  lockPolicy: string = "game",
+  now: number = Date.now()
+): T[] {
+  if (!autoPickPolicy || autoPickPolicy === "none" || games.length === 0) {
+    return allPicks;
+  }
+
+  const lockedGames = games.filter((g) => isGameLockedClient(g, games, lockPolicy, now));
+  if (lockedGames.length === 0) {
+    return allPicks;
+  }
+
+  const weekPicksByUser = new Map<string, T>();
+  const otherPicks: T[] = [];
+  for (const p of allPicks) {
+    if (p.week === weekNumber && p.userId) {
+      weekPicksByUser.set(p.userId, p);
+    } else {
+      otherPicks.push(p);
+    }
+  }
+
+  const updatedWeekPicks: T[] = [];
+  for (const u of users) {
+    const existing = weekPicksByUser.get(u.id);
+    const nextPicks: Record<string, string> = { ...(existing?.picks || {}) };
+    const autoIds = new Set<string>(existing?.autoPickedGameIds || []);
+
+    let changed = false;
+    for (const g of lockedGames) {
+      if (!nextPicks[g.id]) {
+        const autoTeamId = resolveAutoPickTeamId(g, autoPickPolicy);
+        if (autoTeamId) {
+          nextPicks[g.id] = autoTeamId;
+          autoIds.add(g.id);
+          changed = true;
+        }
+      }
+    }
+
+    if (existing) {
+      if (changed) {
+        updatedWeekPicks.push({
+          ...existing,
+          picks: nextPicks,
+          autoPickedGameIds: Array.from(autoIds),
+        });
+      } else {
+        updatedWeekPicks.push(existing);
+      }
+    } else if (changed) {
+      updatedWeekPicks.push({
+        userId: u.id,
+        week: weekNumber,
+        picks: nextPicks,
+        autoPickedGameIds: Array.from(autoIds),
+        submittedAt: "",
+        updatedAt: "",
+      } as unknown as T);
+    }
+  }
+
+  return [...otherPicks, ...updatedWeekPicks];
+}
 
 /**
  * Calculates weekly results and determines the weekly winner(s) using the user's 3-tier tiebreaker rule:
@@ -20,8 +127,20 @@ export function calculateWeeklyResults(
   games: Game[],
   users: User[],
   allPicks: UserPicks[],
-  weekNumber: number
+  weekNumber: number,
+  autoPickPolicy: AutoPickPolicy = "none",
+  lockPolicy: string = "game",
+  now: number = Date.now()
 ): WeeklyPlayerResult[] {
+  const effectiveAllPicks = applyAutoPicksToWeekPicks(
+    games,
+    users,
+    allPicks,
+    weekNumber,
+    autoPickPolicy,
+    lockPolicy,
+    now
+  );
   // Find the tiebreaker game (marked or last game by kickoff time)
   const tiebreakerGame =
     games.find((g) => g.isTiebreakerGame) ||
@@ -50,7 +169,7 @@ export function calculateWeeklyResults(
 
   // Index picks for this week for O(1) lookup
   const weekPicksMap = new Map<string, UserPicks>();
-  for (const p of allPicks) {
+  for (const p of effectiveAllPicks) {
     if (p.week === weekNumber) {
       weekPicksMap.set(p.userId, p);
     }
@@ -192,11 +311,11 @@ export function calculateWeeklyResults(
   const allCompleted = games.length > 0 && games.every((g) => g.status.completed);
   const hasActiveParticipants =
     playerStats.some((p) => p.correctPicks > 0) ||
-    allPicks.some((p) => p.week === weekNumber && Object.keys(p.picks || {}).length > 0);
+    effectiveAllPicks.some((p) => p.week === weekNumber && Object.keys(p.picks || {}).length > 0);
 
   if (allCompleted && hasActiveParticipants) {
     topRankPlayers.forEach((p) => {
-      const hasUserPicks = allPicks.some(
+      const hasUserPicks = effectiveAllPicks.some(
         (pick) => pick.userId === p.userId && pick.week === weekNumber && Object.keys(pick.picks || {}).length > 0
       );
       if (hasUserPicks || p.correctPicks > 0) {
@@ -245,12 +364,31 @@ export function calculateWeeklyResults(
 export function calculateSeasonStandings(
   allWeeksGames: Record<number, Game[]>,
   users: User[],
-  allPicks: UserPicks[]
+  allPicks: UserPicks[],
+  autoPickPolicy: AutoPickPolicy = "none",
+  lockPolicy: string = "game",
+  now: number = Date.now()
 ): SeasonPlayerStanding[] {
   // Find all weeks that have games
   const weekNumbers = Object.keys(allWeeksGames)
     .map(Number)
     .sort((a, b) => a - b);
+
+  // Apply auto-picks per week if enabled
+  let effectiveAllPicks = allPicks;
+  if (autoPickPolicy && autoPickPolicy !== "none") {
+    for (const weekNum of weekNumbers) {
+      effectiveAllPicks = applyAutoPicksToWeekPicks(
+        allWeeksGames[weekNum] || [],
+        users,
+        effectiveAllPicks,
+        weekNum,
+        autoPickPolicy,
+        lockPolicy,
+        now
+      );
+    }
+  }
 
   // Compute weekly winners for every week that has completed games
   const weeklyWinnersMap = new Map<number, Set<string>>(); // week -> set of winner userIds
@@ -263,7 +401,7 @@ export function calculateSeasonStandings(
     const weeklyResults = calculateWeeklyResults(
       games,
       users,
-      allPicks,
+      effectiveAllPicks,
       weekNum
     );
 
@@ -291,7 +429,7 @@ export function calculateSeasonStandings(
 
   // Pre-index all picks by `${week}_${userId}` for O(1) instant lookup
   const picksByWeekAndUser = new Map<string, UserPicks>();
-  allPicks.forEach((p) => {
+  effectiveAllPicks.forEach((p) => {
     picksByWeekAndUser.set(`${p.week}_${p.userId}`, p);
   });
 

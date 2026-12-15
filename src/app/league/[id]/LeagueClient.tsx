@@ -350,7 +350,9 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
         gamesForTargetWeek,
         prev.users,
         prev.allPicks,
-        week
+        week,
+        prev.settings.pickemEnabled !== false ? (prev.settings.autoPickPolicy || "none") : "none",
+        prev.settings.lockPolicy
       );
       const nextActiveUserPicks = prev.allPicks.find(
         (p) => p.userId === prev.currentUserId && p.week === week
@@ -1045,6 +1047,14 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
                         Next lock: {formatKickoffDetail(unsubmittedStatus.earliestLockTime, currentTime)}
                         {unsubmittedStatus.missingSurvivor
                           ? " • Missed Survivor = eliminated"
+                          : data.settings.autoPickPolicy && data.settings.autoPickPolicy !== "none"
+                          ? ` • Missed picks auto-pick (${
+                              data.settings.autoPickPolicy === "home"
+                                ? "Home"
+                                : data.settings.autoPickPolicy === "away"
+                                ? "Away"
+                                : "Better Record"
+                            })`
                           : " • Missed picks = 0 pts"}
                       </span>
                     </div>

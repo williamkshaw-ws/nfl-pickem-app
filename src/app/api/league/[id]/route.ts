@@ -10,7 +10,12 @@ import {
 } from "@/lib/server-auth";
 import { getDatabase, syncWeekFromEspn, detectCurrentWeek, stripOddsFromGames } from "@/lib/storage";
 import { hashLeaguePassword } from "@/lib/league-password";
-import { calculateWeeklyResults, calculateSeasonStandings, calculateSurvivorStatus } from "@/lib/scoring";
+import {
+  calculateWeeklyResults,
+  calculateSeasonStandings,
+  calculateSurvivorStatus,
+  applyAutoPicksToWeekPicks,
+} from "@/lib/scoring";
 import { normalizeVenmoHandle } from "@/lib/payouts";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { computeClinchingAnalysis } from "@/lib/clinching-scenarios";
@@ -135,6 +140,7 @@ export async function GET(
       seasonYear: rawSettings.seasonYear || 2026,
       currentWeek: effectiveCurrentWeek,
       lockPolicy: rawSettings.lockPolicy || "game",
+      autoPickPolicy: (rawSettings.autoPickPolicy || "none") as "none" | "home" | "away" | "record",
       tiebreakerRuleSummary: rawSettings.tiebreakerRuleSummary || "Closest to total points",
       eliminatorEnabled: rawSettings.eliminatorEnabled !== false,
       pickemEnabled: rawSettings.pickemEnabled !== false,
@@ -294,8 +300,22 @@ export async function GET(
       ? clinchingAnalysisRaw.remainingGame?.id
       : undefined;
 
+    // Apply auto-picks for locked Pick'em games in activeWeek if configured
+    const effectiveRawAllPicks =
+      settings.pickemEnabled !== false && settings.autoPickPolicy !== "none"
+        ? applyAutoPicksToWeekPicks(
+            gamesForWeek,
+            users,
+            rawAllPicks,
+            activeWeek,
+            settings.autoPickPolicy,
+            settings.lockPolicy,
+            now
+          )
+        : rawAllPicks;
+
     // Mask picks for unlocked games and tiebreakers so other players cannot spy before kickoff
-    const allPicks = rawAllPicks.map((p) => {
+    const allPicks = effectiveRawAllPicks.map((p) => {
       if (p.userId === caller.uid) return p;
       if (isCommissioner) return p;
 
@@ -370,7 +390,10 @@ export async function GET(
       gamesForWeek,
       users,
       rawAllPicks,
-      activeWeek
+      activeWeek,
+      settings.pickemEnabled !== false ? settings.autoPickPolicy : "none",
+      settings.lockPolicy,
+      now
     );
 
     // Sanitize weekly results so other players' tiebreakers are not revealed before kickoff
@@ -384,7 +407,14 @@ export async function GET(
         tiebreakerExplanation: undefined,
       };
     });
-    const seasonStandings = calculateSeasonStandings(gamesByWeek, users, rawAllPicks);
+    const seasonStandings = calculateSeasonStandings(
+      gamesByWeek,
+      users,
+      rawAllPicks,
+      settings.pickemEnabled !== false ? settings.autoPickPolicy : "none",
+      settings.lockPolicy,
+      now
+    );
 
     // Calculate Eliminator / Survivor pool status
     const eliminatorStatus = settings.eliminatorEnabled
@@ -400,7 +430,7 @@ export async function GET(
         )
       : [];
 
-    const activeUserPicks = rawAllPicks.find(
+    const activeUserPicks = effectiveRawAllPicks.find(
       (p) => p.userId === caller.uid && p.week === activeWeek
     );
 
@@ -491,6 +521,7 @@ export async function PUT(
       "seasonYear",
       "currentWeek",
       "lockPolicy",
+      "autoPickPolicy",
       "tiebreakerRuleSummary",
       "pickemEnabled",
       "eliminatorEnabled",
@@ -531,6 +562,13 @@ export async function PUT(
         case "lockPolicy": {
           if (value !== "game" && value !== "day" && value !== "week") {
             throw new HttpError(400, "Invalid lock policy");
+          }
+          sanitizedUpdates[key] = value;
+          break;
+        }
+        case "autoPickPolicy": {
+          if (value !== "none" && value !== "home" && value !== "away" && value !== "record") {
+            throw new HttpError(400, "Invalid auto-pick policy");
           }
           sanitizedUpdates[key] = value;
           break;

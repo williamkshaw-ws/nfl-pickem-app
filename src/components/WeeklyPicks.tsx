@@ -553,6 +553,17 @@ export function WeeklyPicks({
                       </span>
                     </>
                   )}
+                  {isGameLocked && existingPicks?.autoPickedGameIds?.includes(game.id) && (
+                    <>
+                      <span className="text-slate-300 dark:text-slate-600">|</span>
+                      <span
+                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 text-[9px] font-extrabold uppercase tracking-wider shrink-0"
+                        title="Auto-picked per league settings"
+                      >
+                        Auto-picked
+                      </span>
+                    </>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   {isTiebreaker && (
