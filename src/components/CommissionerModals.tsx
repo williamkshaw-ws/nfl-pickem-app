@@ -1,7 +1,17 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Trash2, Mail, Loader2, AlertCircle, HelpCircle, X, AlertTriangle } from "lucide-react";
+
+function useLockBodyScroll() {
+  useEffect(() => {
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, []);
+}
 
 interface DeleteLeagueModalProps {
   leagueName: string;
@@ -177,13 +187,23 @@ interface CommissionerGuideModalProps {
 }
 
 export function CommissionerGuideModal({ onClose }: CommissionerGuideModalProps) {
+  useLockBodyScroll();
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-200 overscroll-none"
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-900 rounded-3xl p-6 w-full max-w-lg border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4"
+        className="bg-white dark:bg-slate-900 rounded-3xl p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -277,6 +297,7 @@ export function ConfirmSettingsChangeModal({
   onClose,
   onConfirm,
 }: ConfirmSettingsChangeModalProps) {
+  useLockBodyScroll();
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-200"
