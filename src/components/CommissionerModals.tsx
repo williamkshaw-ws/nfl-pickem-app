@@ -405,12 +405,7 @@ export function OverrideAuditModal({ logs, users, onClose }: OverrideAuditModalP
               hour: "numeric",
               minute: "2-digit",
             });
-            const pickCount =
-              typeof log.pickCount === "number"
-                ? log.pickCount
-                : log.newPicks
-                ? Object.keys(log.newPicks).length
-                : 0;
+            const changesList: string[] = Array.isArray(log.changes) ? log.changes : [];
             return (
               <div
                 key={log.id}
@@ -426,13 +421,14 @@ export function OverrideAuditModal({ logs, users, onClose }: OverrideAuditModalP
                   <div className="text-slate-500 dark:text-slate-400">
                     {log.reason && log.reason !== "Commissioner Kickoff Override"
                       ? log.reason
-                      : "Edited by commissioner"}{" "}
-                    • {pickCount} pick{pickCount === 1 ? "" : "s"} total
-                    {(log.hasSurvivor || log.newEliminatorPick) && " • Survivor set"}
+                      : "Edited by commissioner"}
+                    {changesList.length > 0
+                      ? ` • ${changesList.length} change${changesList.length === 1 ? "" : "s"}`
+                      : " • Tiebreaker or non-pick update"}
                   </div>
-                  {Array.isArray(log.changes) && log.changes.length > 0 && (
+                  {changesList.length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-1">
-                      {log.changes.map((c: string, i: number) => (
+                      {changesList.map((c: string, i: number) => (
                         <span
                           key={i}
                           className="inline-block px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/60 text-[11px] font-semibold"

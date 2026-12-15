@@ -97,7 +97,17 @@ export function summarizeOverrideChanges(
 
   const prevTb = log.previousTiebreaker;
   const nextTb = log.newTiebreaker;
-  if (
+  if (prevTb && !nextTb) {
+    const tbGame =
+      weekGames.find((g) => g.isTiebreakerGame) ||
+      [...weekGames].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+    const tbLocked = tbGame ? isGameLockedClient(tbGame, weekGames, lockPolicy, now) : false;
+    if (maskUnlocked && !tbLocked) {
+      changes.push("Tiebreaker updated (hidden until kickoff)");
+    } else {
+      changes.push(`Tiebreaker: cleared (was ${prevTb.awayScore}-${prevTb.homeScore})`);
+    }
+  } else if (
     nextTb &&
     (!prevTb || prevTb.awayScore !== nextTb.awayScore || prevTb.homeScore !== nextTb.homeScore)
   ) {
@@ -107,8 +117,10 @@ export function summarizeOverrideChanges(
     const tbLocked = tbGame ? isGameLockedClient(tbGame, weekGames, lockPolicy, now) : false;
     if (maskUnlocked && !tbLocked) {
       changes.push("Tiebreaker updated (hidden until kickoff)");
+    } else if (prevTb) {
+      changes.push(`Tiebreaker: ${nextTb.awayScore}-${nextTb.homeScore} (was ${prevTb.awayScore}-${prevTb.homeScore})`);
     } else {
-      changes.push(`Tiebreaker: ${nextTb.awayScore}-${nextTb.homeScore}`);
+      changes.push(`Tiebreaker: ${nextTb.awayScore}-${nextTb.homeScore} (added)`);
     }
   }
 
