@@ -4,7 +4,7 @@ import React, { useMemo, useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { fireCelebrationConfetti } from "@/lib/confetti";
 import { Game, User, UserPicks, Team, EliminatorStatus, WeeklyPlayerResult, isPickCorrect, isSurvivorPickWon } from "@/types/nfl";
-import { Check, X, Clock, Trophy, Sparkles, HelpCircle, Zap } from "lucide-react";
+import { Check, X, Clock, Trophy, Sparkles, HelpCircle, Zap, ShieldAlert } from "lucide-react";
 import { TeamLogo } from "./TeamLogo";
 import { isClinchingEligibleTiming } from "@/lib/clinching-scenarios";
 import { isGameLockedClient } from "@/lib/game-lock";
@@ -19,6 +19,10 @@ const TiebreakerRulesModal = dynamic(
   () => import("./TiebreakerRulesModal").then((m) => m.TiebreakerRulesModal),
   { ssr: false }
 );
+const OverrideAuditModal = dynamic(
+  () => import("./CommissionerModals").then((m) => m.OverrideAuditModal),
+  { ssr: false }
+);
 
 interface PickMatrixProps {
   games: Game[];
@@ -31,6 +35,7 @@ interface PickMatrixProps {
   eliminatorStatus?: EliminatorStatus[];
   weeklyResults?: WeeklyPlayerResult[];
   settings?: any;
+  overrideLogs?: any[];
 }
 
 export function PickMatrix({
@@ -43,9 +48,20 @@ export function PickMatrix({
   eliminatorEnabled = false,
   weeklyResults,
   settings,
+  overrideLogs = [],
 }: PickMatrixProps) {
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
   const [showClinchingModal, setShowClinchingModal] = useState<boolean>(false);
+  const [showAuditModal, setShowAuditModal] = useState<boolean>(false);
+  const [mountTime] = useState<number>(() => Date.now());
+
+  const recentOverrideLogs = useMemo(() => {
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    return (overrideLogs || []).filter((log: any) => {
+      const ts = new Date(log.timestamp).getTime();
+      return Number.isFinite(ts) && mountTime - ts <= sevenDaysMs;
+    });
+  }, [overrideLogs, mountTime]);
   const headerScrollRef = useRef<HTMLDivElement>(null);
   const headerTableRef = useRef<HTMLTableElement>(null);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
@@ -671,6 +687,20 @@ export function PickMatrix({
               </span>
             )}
 
+            {recentOverrideLogs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAuditModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 text-[11px] font-bold border border-amber-200 dark:border-amber-800/70 transition cursor-pointer"
+                title="View commissioner pick overrides from the last 7 days"
+              >
+                <ShieldAlert className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                <span>
+                  {recentOverrideLogs.length} Commish Edit{recentOverrideLogs.length === 1 ? "" : "s"}
+                </span>
+              </button>
+            )}
+
             {isWeekFinished && primaryWinner ? (
               <button
                 type="button"
@@ -1184,6 +1214,15 @@ export function PickMatrix({
           users={users}
           allPicks={allPicks}
           activeWeek={activeWeek}
+        />
+      )}
+
+      {/* Recent Commissioner Edits Audit Modal */}
+      {showAuditModal && (
+        <OverrideAuditModal
+          logs={recentOverrideLogs}
+          users={users}
+          onClose={() => setShowAuditModal(false)}
         />
       )}
     </div>

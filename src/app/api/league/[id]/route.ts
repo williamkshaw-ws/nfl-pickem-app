@@ -118,9 +118,9 @@ export async function GET(
             .catch(() => "")
         : Promise.resolve("");
 
-    // Commissioner override logs (full loads only) also run in parallel with the rest
+    // Commissioner override logs (full loads for authenticated members) run in parallel with the rest
     const overrideLogsPromise: Promise<any[]> =
-      isCommissioner && !isPollMode
+      caller.uid !== "guest" && !isPollMode
         ? db
             .collection("leagues")
             .doc(leagueId)
@@ -453,6 +453,23 @@ export async function GET(
       });
 
       overrideLogs = await overrideLogsPromise;
+    } else if (caller.uid !== "guest" && !isPollMode) {
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+      const rawLogs = await overrideLogsPromise;
+      overrideLogs = rawLogs
+        .filter((log) => {
+          const ts = new Date(log.timestamp).getTime();
+          return Number.isFinite(ts) && now - ts <= sevenDaysMs;
+        })
+        .map((log) => ({
+          id: log.id,
+          targetUserId: log.targetUserId,
+          week: log.week,
+          timestamp: log.timestamp,
+          reason: log.reason,
+          pickCount: log.newPicks ? Object.keys(log.newPicks).length : 0,
+          hasSurvivor: Boolean(log.newEliminatorPick),
+        }));
     }
 
     const isGuest = caller.uid === "guest";

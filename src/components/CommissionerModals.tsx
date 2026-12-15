@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { Trash2, Mail, Loader2, AlertCircle, HelpCircle, X, AlertTriangle } from "lucide-react";
+import { Trash2, Mail, Loader2, AlertCircle, HelpCircle, X, AlertTriangle, ShieldAlert } from "lucide-react";
 
 function useLockBodyScroll() {
   useEffect(() => {
@@ -338,6 +338,111 @@ export function ConfirmSettingsChangeModal({
           >
             {isUpdating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>{isUpdating ? "Saving..." : "Apply Change"}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface OverrideAuditModalProps {
+  logs: any[];
+  users: { id: string; name: string }[];
+  onClose: () => void;
+}
+
+export function OverrideAuditModal({ logs, users, onClose }: OverrideAuditModalProps) {
+  useLockBodyScroll();
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-200 overscroll-none"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white dark:bg-slate-900 rounded-3xl p-6 w-full max-w-lg max-h-[90dvh] overflow-y-auto border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                Recent Commissioner Edits
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Picks entered or adjusted by the commissioner in the last 7 days
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+            aria-label="Close audit log"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+          {logs.map((log: any) => {
+            const targetUser = users.find((u) => u.id === log.targetUserId);
+            const targetName = targetUser?.name || "Player";
+            const dateStr = new Date(log.timestamp).toLocaleString("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            });
+            const pickCount =
+              typeof log.pickCount === "number"
+                ? log.pickCount
+                : log.newPicks
+                ? Object.keys(log.newPicks).length
+                : 0;
+            return (
+              <div
+                key={log.id}
+                className="p-3.5 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                    <span>{targetName}</span>
+                    <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                      Week {log.week}
+                    </span>
+                  </div>
+                  <div className="text-slate-500 dark:text-slate-400">
+                    {log.reason || "Commissioner Kickoff Override"} • {pickCount} pick{pickCount === 1 ? "" : "s"} recorded
+                    {(log.hasSurvivor || log.newEliminatorPick) && " • Survivor updated"}
+                  </div>
+                </div>
+                <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500 sm:text-right shrink-0">
+                  {dateStr}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="pt-1 text-right">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-xl text-xs font-bold transition cursor-pointer"
+          >
+            Close
           </button>
         </div>
       </div>

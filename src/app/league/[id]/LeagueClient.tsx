@@ -1148,6 +1148,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
               eliminatorStatus={data.eliminatorStatus}
               weeklyResults={data.weeklyResults}
               settings={data.settings}
+              overrideLogs={data.overrideLogs}
             />
           )}
 
