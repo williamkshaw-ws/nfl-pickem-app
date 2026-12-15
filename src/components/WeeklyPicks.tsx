@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 interface WeeklyPicksProps {
+  leagueId?: string;
   games: Game[];
   activeWeek: number;
   currentUser: User;
@@ -43,6 +44,7 @@ interface WeeklyPicksProps {
 }
 
 export function WeeklyPicks({
+  leagueId,
   games,
   activeWeek,
   currentUser,
@@ -71,25 +73,51 @@ export function WeeklyPicks({
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
 
+  const draftStorageKey =
+    !isCommissionerEditMode && leagueId && currentUser?.id
+      ? `pocketpicks_draft_v1:${leagueId}:${currentUser.id}:w${activeWeek}`
+      : null;
+
   useEffect(() => {
-    if (existingPicks) {
-      setSelectedPicks(existingPicks.picks || {});
-      if (existingPicks.tiebreaker) {
-        setHomeScoreInput(existingPicks.tiebreaker.homeScore.toString());
-        setAwayScoreInput(existingPicks.tiebreaker.awayScore.toString());
-      } else {
-        setHomeScoreInput("");
-        setAwayScoreInput("");
+    let basePicks = existingPicks?.picks || {};
+    let baseHome = existingPicks?.tiebreaker ? existingPicks.tiebreaker.homeScore.toString() : "";
+    let baseAway = existingPicks?.tiebreaker ? existingPicks.tiebreaker.awayScore.toString() : "";
+    let baseElim = existingPicks?.eliminatorPick || "";
+
+    if (draftStorageKey && typeof window !== "undefined") {
+      try {
+        const rawDraft = localStorage.getItem(draftStorageKey);
+        if (rawDraft) {
+          const draft = JSON.parse(rawDraft) as {
+            picks?: Record<string, string>;
+            homeScoreInput?: string;
+            awayScoreInput?: string;
+            eliminatorPick?: string;
+          };
+          if (draft.picks && typeof draft.picks === "object") {
+            basePicks = { ...basePicks, ...draft.picks };
+          }
+          if (typeof draft.homeScoreInput === "string") {
+            baseHome = draft.homeScoreInput;
+          }
+          if (typeof draft.awayScoreInput === "string") {
+            baseAway = draft.awayScoreInput;
+          }
+          if (typeof draft.eliminatorPick === "string") {
+            baseElim = draft.eliminatorPick;
+          }
+        }
+      } catch {
+        // Ignore corrupt local draft
       }
-      setEliminatorPick(existingPicks.eliminatorPick || "");
-    } else {
-      setSelectedPicks({});
-      setHomeScoreInput("");
-      setAwayScoreInput("");
-      setEliminatorPick("");
     }
+
+    setSelectedPicks(basePicks);
+    setHomeScoreInput(baseHome);
+    setAwayScoreInput(baseAway);
+    setEliminatorPick(baseElim);
     setSaveSuccess(false);
-  }, [existingPicks, activeWeek]);
+  }, [existingPicks, activeWeek, draftStorageKey]);
 
   const isDirty = React.useMemo(() => {
     const origPicks = existingPicks?.picks || {};
@@ -126,13 +154,33 @@ export function WeeklyPicks({
     selectedPicks,
   ]);
 
-  // Notify parent of dirty state changes
+  // Notify parent of dirty state changes & autosave draft to localStorage
   useEffect(() => {
     onDirtyChange?.(isDirty);
+    if (draftStorageKey && typeof window !== "undefined") {
+      try {
+        if (isDirty) {
+          localStorage.setItem(
+            draftStorageKey,
+            JSON.stringify({
+              picks: selectedPicks,
+              homeScoreInput,
+              awayScoreInput,
+              eliminatorPick,
+              updatedAt: Date.now(),
+            })
+          );
+        } else {
+          localStorage.removeItem(draftStorageKey);
+        }
+      } catch {
+        // Storage full or unavailable; non-critical
+      }
+    }
     return () => {
       onDirtyChange?.(false);
     };
-  }, [isDirty, onDirtyChange]);
+  }, [isDirty, onDirtyChange, draftStorageKey, selectedPicks, homeScoreInput, awayScoreInput, eliminatorPick]);
 
   // Guard against accidental tab/browser close or refresh
   useEffect(() => {
@@ -193,6 +241,11 @@ export function WeeklyPicks({
 
       const safeElimPick = isEliminatedPriorToThisWeek && !isCommissionerEditMode ? undefined : (eliminatorPick || undefined);
       await onSavePicks(isSurvivorOnly ? {} : selectedPicks, tiebreaker, safeElimPick);
+      if (draftStorageKey && typeof window !== "undefined") {
+        try {
+          localStorage.removeItem(draftStorageKey);
+        } catch {}
+      }
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } finally {
@@ -517,9 +570,9 @@ export function WeeklyPicks({
               {/* Teams Matchup Row */}
               <div className="flex flex-col sm:flex-row items-stretch sm:divide-x divide-y sm:divide-y-0 divide-slate-100 dark:divide-slate-800">
                 {[
-                  { team: game.awayTeam, score: game.awayScore, selected: awaySelected, isWinner: isAwayWinner, fallback: "Away" },
-                  { team: game.homeTeam, score: game.homeScore, selected: homeSelected, isWinner: isHomeWinner, fallback: "Home" },
-                ].map(({ team, score, selected, isWinner, fallback }) => {
+                  { team: game.awayTeam, score: game.awayScore, selected: awaySelected, isWinner: isAwayWinner, fallback: "Away", isAway: true },
+                  { team: game.homeTeam, score: game.homeScore, selected: homeSelected, isWinner: isHomeWinner, fallback: "Home", isAway: false },
+                ].map(({ team, score, selected, isWinner, fallback, isAway }) => {
                   const isPickWrong = selected && isCompleted && !isWinner;
                   const isPickWon = selected && isCompleted && isWinner;
 
@@ -567,6 +620,7 @@ export function WeeklyPicks({
                         </div>
                         <div className="text-left min-w-0">
                           <div className={`text-sm font-bold leading-tight truncate ${itemTextClass}`}>
+                            {isAway && <span className="text-slate-400 dark:text-slate-500 font-semibold mr-1">@</span>}
                             {team.displayName}
                           </div>
                           <div className="text-[10px] text-slate-500 dark:text-slate-400">{team.record || fallback}</div>

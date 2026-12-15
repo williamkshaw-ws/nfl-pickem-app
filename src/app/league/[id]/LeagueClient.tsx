@@ -1036,7 +1036,12 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
                     </div>
                     <div className="text-[11px] sm:text-xs text-amber-800/90 dark:text-amber-300/90 mt-0.5 flex items-center gap-1 truncate">
                       <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 opacity-75" />
-                      <span>Next lock: {formatKickoffDetail(unsubmittedStatus.earliestLockTime, currentTime)}</span>
+                      <span>
+                        Next lock: {formatKickoffDetail(unsubmittedStatus.earliestLockTime, currentTime)}
+                        {unsubmittedStatus.missingSurvivor
+                          ? " • Missed Survivor = eliminated"
+                          : " • Missed picks = 0 pts"}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -1083,6 +1088,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
             <div id="weekly-picks-container" className="mt-8">
               {activeTab === "picks" && (
                 <WeeklyPicks
+                  leagueId={leagueId}
                   games={data.gamesByWeek[activeWeek] || []}
                   activeWeek={activeWeek}
                   currentUser={{
