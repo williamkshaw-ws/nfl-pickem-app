@@ -262,7 +262,12 @@ export async function POST(
           newPicks: finalPicksToSave,
           previousEliminatorPick: existingElimPick || null,
           newEliminatorPick: survivorPickToSave || null,
-          reason: typeof body.overrideReason === "string" && body.overrideReason.trim() ? body.overrideReason.trim().slice(0, 200) : "Commissioner Kickoff Override",
+          previousTiebreaker: existingData?.tiebreaker || null,
+          newTiebreaker: pickData.tiebreaker || null,
+          reason:
+            typeof body.overrideReason === "string" && body.overrideReason.trim()
+              ? body.overrideReason.trim().slice(0, 200)
+              : "Commissioner pick edit",
         });
       } catch (logErr) {
         console.warn("Failed to write commissioner override log:", logErr);

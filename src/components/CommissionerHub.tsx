@@ -1518,9 +1518,24 @@ export function CommissionerHub({
                           </span>
                         </div>
                         <div className="text-slate-500 dark:text-slate-400">
-                          {log.reason || "Kickoff override"} • {pickCount} picks recorded
+                          {log.reason && log.reason !== "Commissioner Kickoff Override"
+                            ? log.reason
+                            : "Edited by commissioner"}{" "}
+                          • {pickCount} picks total
                           {log.newEliminatorPick && ` • Survivor: ${log.newEliminatorPick}`}
                         </div>
+                        {Array.isArray(log.changes) && log.changes.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {log.changes.map((c: string, i: number) => (
+                              <span
+                                key={i}
+                                className="inline-block px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/60 text-[11px] font-semibold"
+                              >
+                                {c}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500 sm:text-right shrink-0">
                         {dateStr}

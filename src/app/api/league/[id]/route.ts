@@ -19,6 +19,7 @@ import {
 import { normalizeVenmoHandle } from "@/lib/payouts";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { computeClinchingAnalysis } from "@/lib/clinching-scenarios";
+import { summarizeOverrideChanges } from "@/lib/override-summary";
 
 // Throttle automatic ESPN sync on page load to at most once every 60 seconds per week
 const lastAutoSyncByWeek: Record<number, number> = {};
@@ -452,7 +453,15 @@ export async function GET(
         }
       });
 
-      overrideLogs = await overrideLogsPromise;
+      const rawLogs = await overrideLogsPromise;
+      overrideLogs = rawLogs.map((log) => ({
+        ...log,
+        changes: summarizeOverrideChanges(log, gamesByWeek[log.week] || [], {
+          maskUnlocked: false,
+          lockPolicy: settings.lockPolicy,
+          now,
+        }),
+      }));
     } else if (caller.uid !== "guest" && !isPollMode) {
       const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
       const rawLogs = await overrideLogsPromise;
@@ -469,6 +478,11 @@ export async function GET(
           reason: log.reason,
           pickCount: log.newPicks ? Object.keys(log.newPicks).length : 0,
           hasSurvivor: Boolean(log.newEliminatorPick),
+          changes: summarizeOverrideChanges(log, gamesByWeek[log.week] || [], {
+            maskUnlocked: true,
+            lockPolicy: settings.lockPolicy,
+            now,
+          }),
         }));
     }
 

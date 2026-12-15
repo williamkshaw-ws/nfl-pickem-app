@@ -424,9 +424,24 @@ export function OverrideAuditModal({ logs, users, onClose }: OverrideAuditModalP
                     </span>
                   </div>
                   <div className="text-slate-500 dark:text-slate-400">
-                    {log.reason || "Commissioner Kickoff Override"} • {pickCount} pick{pickCount === 1 ? "" : "s"} recorded
-                    {(log.hasSurvivor || log.newEliminatorPick) && " • Survivor updated"}
+                    {log.reason && log.reason !== "Commissioner Kickoff Override"
+                      ? log.reason
+                      : "Edited by commissioner"}{" "}
+                    • {pickCount} pick{pickCount === 1 ? "" : "s"} total
+                    {(log.hasSurvivor || log.newEliminatorPick) && " • Survivor set"}
                   </div>
+                  {Array.isArray(log.changes) && log.changes.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {log.changes.map((c: string, i: number) => (
+                        <span
+                          key={i}
+                          className="inline-block px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/60 text-[11px] font-semibold"
+                        >
+                          {c}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500 sm:text-right shrink-0">
                   {dateStr}
