@@ -21,12 +21,6 @@ export interface GameStatus {
   period?: number;
 }
 
-export interface GameOdds {
-  details?: string;       // e.g. "KC -3.5"
-  overUnder?: number;     // e.g. 46.5
-  spread?: number;
-}
-
 export interface Game {
   id: string;
   week: number;
@@ -41,7 +35,6 @@ export interface Game {
   awayScore?: number;
   winnerTeamId?: string;  // ID of the winning team if game finished
   status: GameStatus;
-  odds?: GameOdds;
   broadcast?: string;
   isTiebreakerGame?: boolean;
 }

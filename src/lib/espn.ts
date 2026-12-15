@@ -1,4 +1,4 @@
-import { Game, Team, GameStatus, GameOdds } from "@/types/nfl";
+import { Game, Team, GameStatus } from "@/types/nfl";
 
 interface ESPNTeamData {
   id: string;
@@ -45,11 +45,6 @@ interface ESPNEvent {
         shortDetail: string;
       };
     };
-    odds?: Array<{
-      details?: string;
-      overUnder?: number;
-      spread?: number;
-    }>;
     broadcast?: string;
     broadcasts?: Array<{
       market?: string;
@@ -157,14 +152,6 @@ export async function fetchEspnWeekGames(
         }
       }
 
-      const odds: GameOdds | undefined = comp?.odds?.[0]
-        ? {
-            details: comp.odds[0].details,
-            overUnder: comp.odds[0].overUnder,
-            spread: comp.odds[0].spread,
-          }
-        : undefined;
-
       const broadcast =
         comp?.broadcast?.trim() ||
         comp?.broadcasts?.[0]?.names?.[0]?.trim() ||
@@ -185,7 +172,6 @@ export async function fetchEspnWeekGames(
         awayScore,
         winnerTeamId,
         status,
-        odds,
         broadcast,
         isTiebreakerGame: false,
       };
@@ -214,7 +200,7 @@ export async function fetchEspnWeekGames(
 }
 
 /**
- * High quality fallback NFL games with real team details, logos, records, and odds
+ * High quality fallback NFL games with real team details, logos, and records
  * in case of network interruption or offline testing.
  */
 export function getFallbackWeekGames(
@@ -226,128 +212,96 @@ export function getFallbackWeekGames(
       id: `w${week}-g1`,
       home: { id: "5", name: "Browns", abbr: "CLE", full: "Cleveland Browns", color: "#311D00", record: "2-2" },
       away: { id: "23", name: "Steelers", abbr: "PIT", full: "Pittsburgh Steelers", color: "#FFB612", record: "2-2" },
-      spread: "CLE -1.5",
-      total: 41.5,
       date: "2026-10-02T00:15:00Z", // Thursday Night Football
     },
     {
       id: `w${week}-g2`,
       home: { id: "28", name: "Commanders", abbr: "WSH", full: "Washington Commanders", color: "#5A1414", record: "2-1" },
       away: { id: "11", name: "Colts", abbr: "IND", full: "Indianapolis Colts", color: "#002C5F", record: "1-2" },
-      spread: "WSH -3.0",
-      total: 44.5,
       date: "2026-10-04T13:30:00Z", // London Game (9:30 AM ET)
     },
     {
       id: `w${week}-g3`,
       home: { id: "2", name: "Bills", abbr: "BUF", full: "Buffalo Bills", color: "#00338D", record: "3-0" },
       away: { id: "17", name: "Patriots", abbr: "NE", full: "New England Patriots", color: "#002244", record: "1-2" },
-      spread: "BUF -7.5",
-      total: 43.0,
       date: "2026-10-04T17:00:00Z",
     },
     {
       id: `w${week}-g4`,
       home: { id: "3", name: "Bears", abbr: "CHI", full: "Chicago Bears", color: "#0B162A", record: "2-1" },
       away: { id: "20", name: "Jets", abbr: "NYJ", full: "New York Jets", color: "#125740", record: "1-2" },
-      spread: "CHI -2.5",
-      total: 39.5,
       date: "2026-10-04T17:00:00Z",
     },
     {
       id: `w${week}-g5`,
       home: { id: "4", name: "Bengals", abbr: "CIN", full: "Cincinnati Bengals", color: "#FB4F14", record: "1-2" },
       away: { id: "30", name: "Jaguars", abbr: "JAX", full: "Jacksonville Jaguars", color: "#006778", record: "1-2" },
-      spread: "CIN -4.0",
-      total: 47.0,
       date: "2026-10-04T17:00:00Z",
     },
     {
       id: `w${week}-g6`,
       home: { id: "19", name: "Giants", abbr: "NYG", full: "New York Giants", color: "#0B2265", record: "2-1" },
       away: { id: "22", name: "Cardinals", abbr: "ARI", full: "Arizona Cardinals", color: "#97233F", record: "1-2" },
-      spread: "NYG -1.5",
-      total: 42.0,
       date: "2026-10-04T17:00:00Z",
     },
     {
       id: `w${week}-g7`,
       home: { id: "21", name: "Eagles", abbr: "PHI", full: "Philadelphia Eagles", color: "#004C54", record: "2-1" },
       away: { id: "14", name: "Rams", abbr: "LAR", full: "Los Angeles Rams", color: "#003594", record: "1-2" },
-      spread: "PHI -3.5",
-      total: 45.0,
       date: "2026-10-04T17:00:00Z",
     },
     {
       id: `w${week}-g8`,
       home: { id: "27", name: "Buccaneers", abbr: "TB", full: "Tampa Bay Buccaneers", color: "#D3BC8D", record: "1-2" },
       away: { id: "9", name: "Packers", abbr: "GB", full: "Green Bay Packers", color: "#203731", record: "2-1" },
-      spread: "GB -2.5",
-      total: 46.5,
       date: "2026-10-04T17:00:00Z",
     },
     {
       id: `w${week}-g9`,
       home: { id: "33", name: "Ravens", abbr: "BAL", full: "Baltimore Ravens", color: "#241773", record: "2-1" },
       away: { id: "10", name: "Titans", abbr: "TEN", full: "Tennessee Titans", color: "#0C2340", record: "0-3" },
-      spread: "BAL -6.5",
-      total: 41.0,
       date: "2026-10-04T17:00:00Z",
     },
     {
       id: `w${week}-g10`,
       home: { id: "34", name: "Texans", abbr: "HOU", full: "Houston Texans", color: "#03202F", record: "1-2" },
       away: { id: "6", name: "Cowboys", abbr: "DAL", full: "Dallas Cowboys", color: "#003594", record: "2-1" },
-      spread: "DAL -1.5",
-      total: 46.5,
       date: "2026-10-04T17:00:00Z",
     },
     {
       id: `w${week}-g11`,
       home: { id: "16", name: "Vikings", abbr: "MIN", full: "Minnesota Vikings", color: "#4F2683", record: "3-0" },
       away: { id: "15", name: "Dolphins", abbr: "MIA", full: "Miami Dolphins", color: "#008E97", record: "1-2" },
-      spread: "MIN -3.5",
-      total: 42.5,
       date: "2026-10-04T20:05:00Z",
     },
     {
       id: `w${week}-g12`,
       home: { id: "13", name: "Raiders", abbr: "LV", full: "Las Vegas Raiders", color: "#000000", record: "2-1" },
       away: { id: "12", name: "Chiefs", abbr: "KC", full: "Kansas City Chiefs", color: "#E31837", record: "3-0" },
-      spread: "KC -4.5",
-      total: 44.0,
       date: "2026-10-04T20:25:00Z",
     },
     {
       id: `w${week}-g13`,
       home: { id: "25", name: "49ers", abbr: "SF", full: "San Francisco 49ers", color: "#AA0000", record: "2-1" },
       away: { id: "7", name: "Broncos", abbr: "DEN", full: "Denver Broncos", color: "#FB4F14", record: "1-2" },
-      spread: "SF -6.5",
-      total: 40.5,
       date: "2026-10-04T20:25:00Z",
     },
     {
       id: `w${week}-g14`,
       home: { id: "26", name: "Seahawks", abbr: "SEA", full: "Seattle Seahawks", color: "#002244", record: "2-1" },
       away: { id: "24", name: "Chargers", abbr: "LAC", full: "Los Angeles Chargers", color: "#0080C6", record: "1-2" },
-      spread: "SEA -2.5",
-      total: 43.5,
       date: "2026-10-04T20:25:00Z",
     },
     {
       id: `w${week}-g15`,
       home: { id: "29", name: "Panthers", abbr: "CAR", full: "Carolina Panthers", color: "#0085CA", record: "1-2" },
       away: { id: "8", name: "Lions", abbr: "DET", full: "Detroit Lions", color: "#0076B6", record: "2-1" },
-      spread: "DET -5.5",
-      total: 48.0,
       date: "2026-10-05T00:20:00Z", // Sunday Night Football
     },
     {
       id: `w${week}-g16`,
       home: { id: "18", name: "Saints", abbr: "NO", full: "New Orleans Saints", color: "#D3BC8D", record: "1-2" },
       away: { id: "1", name: "Falcons", abbr: "ATL", full: "Atlanta Falcons", color: "#A71930", record: "1-2" },
-      spread: "NO -2.0",
-      total: 43.0,
       date: "2026-10-06T00:15:00Z", // Monday Night Football / Tiebreaker Game!
       isTiebreaker: true,
     },
@@ -390,10 +344,6 @@ export function getFallbackWeekGames(
         completed: false,
         detail: "Scheduled",
         shortDetail: "Scheduled",
-      },
-      odds: {
-        details: m.spread,
-        overUnder: m.total,
       },
       isTiebreakerGame: Boolean(m.isTiebreaker),
     };

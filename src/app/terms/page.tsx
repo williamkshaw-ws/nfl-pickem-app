@@ -121,9 +121,16 @@ export default function TermsOfServicePage() {
                 <li>Use PocketPicks for any unlawful, fraudulent, or unauthorized purpose.</li>
               </ul>
               <p>
+                By submitting a display name, username, pool name, picks, or other content to PocketPicks, you grant
+                PocketPicks a non-exclusive, royalty-free license to host, store, and display that content solely as
+                needed to operate the platform and your pools.
+              </p>
+              <p>
                 We reserve the right (but have no obligation) to remove or rename offending content or pools and to
                 suspend or terminate accounts that violate these Terms or harm other users or the platform. You may also
-                delete your account at any time in <strong>Account Settings</strong>.
+                delete your account at any time in <strong>Account Settings</strong>. Upon deletion, suspension, or
+                termination of an account or pool, you will lose access to that account and its associated pool history,
+                subject to the deletion and retention practices described in our Privacy Policy.
               </p>
             </section>
 
@@ -143,16 +150,14 @@ export default function TermsOfServicePage() {
 
             <section className="space-y-2.5">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                4. Live Sports Data, Matchup Lines &amp; Pick Deadlines
+                4. Live Sports Data &amp; Pick Deadlines
               </h2>
               <p>
-                Game schedules, kickoff times, broadcast networks, point spreads, and live scores are obtained from
-                third-party sports-media feeds for convenience only. Any point spreads or matchup lines displayed on
-                PocketPicks are provided <strong className="text-slate-900 dark:text-white">strictly for informational context</strong>{" "}
-                and do not constitute betting advice or an offer, endorsement, or solicitation to place a wager.
-                PocketPicks does not guarantee uninterrupted uptime, real-time score accuracy, or delivery of reminder
-                emails, and is not responsible for missed picks due to network latency, schedule changes, third-party
-                API delays, or service interruptions.
+                Game schedules, kickoff times, broadcast networks, and live scores are obtained from third-party
+                sports-media feeds for informational convenience only. PocketPicks does not display betting odds or
+                point spreads. PocketPicks does not guarantee uninterrupted uptime, real-time score accuracy, or
+                delivery of reminder emails, and is not responsible for missed picks due to network latency, schedule
+                changes, third-party API delays, or service interruptions.
               </p>
             </section>
 
@@ -168,7 +173,15 @@ export default function TermsOfServicePage() {
                 the National Football League (NFL), any NFL member club, ESPN, or Venmo/PayPal. All NFL team names,
                 abbreviations, and logos are trademarks of their respective owners and are displayed solely for
                 informational identification of real-world sporting matchups. The PocketPicks site design, code, and
-                original branding remain the property of PocketPicks and its operators.
+                original branding remain the property of PocketPicks and its operators. Any intellectual property or
+                trademark questions or notices may be sent to{" "}
+                <a
+                  href="mailto:support@pocketpicks.app"
+                  className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                >
+                  support@pocketpicks.app
+                </a>
+                .
               </p>
             </section>
 

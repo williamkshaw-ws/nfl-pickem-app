@@ -485,12 +485,6 @@ export function WeeklyPicks({
                       <span>{game.broadcast}</span>
                     </>
                   )}
-                  {game.odds?.details && (
-                    <>
-                      <span className="text-slate-300 dark:text-slate-600">|</span>
-                      <span>{game.odds.details}</span>
-                    </>
-                  )}
                   {isGameLocked && (
                     <>
                       <span className="text-slate-300 dark:text-slate-600">|</span>

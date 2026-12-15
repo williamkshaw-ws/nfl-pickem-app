@@ -553,40 +553,40 @@ export default function HomeClient() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">Pick Format</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">League Format</label>
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => setLeagueFormat("spread")}
-                    className={`p-3 rounded-xl border text-xs font-bold text-center transition-all ${
-                      leagueFormat === "spread"
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                        : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
-                    }`}
-                  >
-                    Against Spread
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLeagueFormat("straight_up")}
-                    className={`p-3 rounded-xl border text-xs font-bold text-center transition-all ${
-                      leagueFormat === "straight_up"
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                        : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
-                    }`}
-                  >
-                    Straight Up
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setLeagueFormat("both")}
-                    className={`p-3 rounded-xl border text-xs font-bold text-center transition-all ${
+                    className={`p-3 rounded-xl border text-xs font-bold text-center transition-all cursor-pointer ${
                       leagueFormat === "both"
                         ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
                         : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
                     }`}
                   >
-                    Both Formats
+                    Standard + Survivor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLeagueFormat("pickem")}
+                    className={`p-3 rounded-xl border text-xs font-bold text-center transition-all cursor-pointer ${
+                      leagueFormat === "pickem"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                        : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                    }`}
+                  >
+                    Pick&apos;em Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLeagueFormat("survivor")}
+                    className={`p-3 rounded-xl border text-xs font-bold text-center transition-all cursor-pointer ${
+                      leagueFormat === "survivor"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                        : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                    }`}
+                  >
+                    Survivor Only
                   </button>
                 </div>
               </div>

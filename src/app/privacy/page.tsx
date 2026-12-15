@@ -220,8 +220,9 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li>
                   <strong className="text-slate-900 dark:text-white">Where Your Data Is Processed:</strong> PocketPicks
-                  is operated from the United States, and our service providers (Google Firebase, Resend, and Vercel)
-                  process data in the United States and other countries. Where GDPR, UK, or similar cross-border
+                  is operated from the State of Vermont in the United States, and our service providers (Google Firebase,
+                  Resend, and Vercel) process data in the United States and other countries. Where GDPR, UK, or similar
+                  cross-border
                   data-protection laws apply, we process personal information as necessary to perform our contract with
                   you (operating your account and pools), for our legitimate interests (securing the platform and
                   preventing abuse), and based on your consent where applicable (such as optional reminder emails, which
