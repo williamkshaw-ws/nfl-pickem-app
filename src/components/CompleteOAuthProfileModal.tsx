@@ -10,12 +10,14 @@ interface CompleteOAuthProfileModalProps {
   initialName?: string;
   email?: string;
   onComplete: () => void | Promise<void>;
+  onCancel?: () => void | Promise<void>;
 }
 
 export function CompleteOAuthProfileModal({
   initialName = "",
   email = "",
   onComplete,
+  onCancel,
 }: CompleteOAuthProfileModalProps) {
   const { refreshUser } = useAuth();
   const [name, setName] = useState(initialName);
@@ -200,7 +202,10 @@ export function CompleteOAuthProfileModal({
           <button
             type="button"
             disabled={loading}
-            onClick={() => auth.signOut()}
+            onClick={async () => {
+              await auth.signOut();
+              await onCancel?.();
+            }}
             className="text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition cursor-pointer"
           >
             Use a different account

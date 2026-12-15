@@ -26,7 +26,9 @@ export async function signInWithOAuthProvider(
       ? new GoogleAuthProvider()
       : new OAuthProvider("apple.com");
 
-  if (providerType === "apple") {
+  if (providerType === "google") {
+    (provider as GoogleAuthProvider).setCustomParameters({ prompt: "select_account" });
+  } else {
     provider.addScope("email");
     provider.addScope("name");
   }

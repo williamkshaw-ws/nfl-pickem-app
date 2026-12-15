@@ -429,6 +429,7 @@ export default function Register() {
         <CompleteOAuthProfileModal
           initialName={oauthSetupUser.name}
           email={oauthSetupUser.email}
+          onCancel={() => setOauthSetupUser(null)}
           onComplete={async () => {
             setOauthSetupUser(null);
             finishOAuthNavigation();

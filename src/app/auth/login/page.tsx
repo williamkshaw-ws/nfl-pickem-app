@@ -533,6 +533,7 @@ export default function Login() {
         <CompleteOAuthProfileModal
           initialName={oauthSetupUser.name}
           email={oauthSetupUser.email}
+          onCancel={() => setOauthSetupUser(null)}
           onComplete={async () => {
             const uid = oauthSetupUser.uid;
             setOauthSetupUser(null);
