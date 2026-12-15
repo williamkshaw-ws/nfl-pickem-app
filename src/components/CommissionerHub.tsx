@@ -16,6 +16,14 @@ const CommissionerAlertModal = dynamic(
   () => import("./CommissionerModals").then((m) => m.CommissionerAlertModal),
   { ssr: false }
 );
+const CommissionerGuideModal = dynamic(
+  () => import("./CommissionerModals").then((m) => m.CommissionerGuideModal),
+  { ssr: false }
+);
+const ConfirmSettingsChangeModal = dynamic(
+  () => import("./CommissionerModals").then((m) => m.ConfirmSettingsChangeModal),
+  { ssr: false }
+);
 import {
   Game,
   LeagueSettings,
@@ -47,6 +55,8 @@ import {
   Trophy,
   Mail,
   ExternalLink,
+  HelpCircle,
+  X,
 } from "lucide-react";
 import { WeeklyPicks } from "./WeeklyPicks";
 import { authFetch } from "@/lib/api-client";
@@ -143,6 +153,52 @@ export function CommissionerHub({
   const [actionLoading, setActionLoading] = useState(false);
   const [showNudgeModal, setShowNudgeModal] = useState(false);
   const [alertModal, setAlertModal] = useState<{ title: string; message: string } | null>(null);
+  const [showGuideModal, setShowGuideModal] = useState(false);
+  const [guideBannerDismissed, setGuideBannerDismissed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    try {
+      return localStorage.getItem("pocketpicks_commish_guide_dismissed_v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [pendingSettingsChange, setPendingSettingsChange] = useState<{
+    updates: Partial<LeagueSettings>;
+    title: string;
+    message: string;
+  } | null>(null);
+  const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
+
+  const dismissGuideBanner = () => {
+    setGuideBannerDismissed(true);
+    try {
+      localStorage.setItem("pocketpicks_commish_guide_dismissed_v1", "1");
+    } catch {}
+  };
+
+  const activeWeekPickSubmitterCount = useMemo(() => {
+    const submitters = new Set<string>();
+    for (const p of allPicks || []) {
+      if (p.week !== activeWeek) continue;
+      const hasPickem = p.picks && Object.keys(p.picks).length > 0;
+      if (hasPickem || p.eliminatorPick) {
+        submitters.add(p.userId);
+      }
+    }
+    return submitters.size;
+  }, [allPicks, activeWeek]);
+
+  const requestGuardedSettingsUpdate = (
+    updates: Partial<LeagueSettings>,
+    title: string,
+    message: string
+  ) => {
+    if (activeWeekPickSubmitterCount > 0) {
+      setPendingSettingsChange({ updates, title, message });
+      return;
+    }
+    onUpdateSettings(updates);
+  };
 
   // Roster search and filter state
   const [searchQuery, setSearchQuery] = useState("");
@@ -513,6 +569,15 @@ export function CommissionerHub({
                 <SlidersHorizontal className="w-3 h-3" />
                 Commissioner
               </span>
+              <button
+                type="button"
+                onClick={() => setShowGuideModal(true)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition cursor-pointer shrink-0"
+                title="Open Commissioner Quick Guide"
+              >
+                <HelpCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                <span>Guide</span>
+              </button>
               <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white truncate">
                 {settings.leagueName || "League Control Room"}
               </h2>
@@ -587,6 +652,36 @@ export function CommissionerHub({
       {/* ========================================================================= */}
       {activeSubTab === "roster" && (
         <div className="space-y-6">
+          {!guideBannerDismissed && (
+            <div className="bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60 rounded-3xl p-4 sm:p-5 shadow-xs">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <HelpCircle className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="text-sm font-black text-emerald-950 dark:text-emerald-100">
+                      Getting Started as Commissioner
+                    </div>
+                    <ul className="text-xs text-emerald-900/85 dark:text-emerald-200/85 space-y-1 leading-relaxed list-disc pl-4">
+                      <li><strong>Deadlines:</strong> Picks default to locking per game at kickoff (other players&apos; picks stay hidden until lock).</li>
+                      <li><strong>Missed picks:</strong> Score 0 pts in Pick&apos;em or eliminate a player in Survivor. Use <strong>Pick Overrides</strong> to enter late picks with an audit log.</li>
+                      <li><strong>Dues &amp; Roles:</strong> Set buy-ins in <strong>Settings</strong>, track payments in <strong>Payouts &amp; Ledger</strong>, or transfer Commissioner control in the roster below.</li>
+                    </ul>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={dismissGuideBanner}
+                  className="p-1.5 rounded-lg text-emerald-700/70 hover:text-emerald-950 dark:text-emerald-300/70 dark:hover:text-white hover:bg-emerald-500/10 transition shrink-0 cursor-pointer"
+                  aria-label="Dismiss commissioner guide"
+                  title="Dismiss (re-open anytime via Guide)"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Members Roster & Submission Tracking */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-4">
@@ -1489,7 +1584,11 @@ export function CommissionerHub({
                     name="format"
                     checked={settings.pickemEnabled !== false && settings.eliminatorEnabled}
                     onChange={() =>
-                      onUpdateSettings({ pickemEnabled: true, eliminatorEnabled: true })
+                      requestGuardedSettingsUpdate(
+                        { pickemEnabled: true, eliminatorEnabled: true },
+                        "Change League Format?",
+                        `${activeWeekPickSubmitterCount} member${activeWeekPickSubmitterCount === 1 ? " has" : "s have"} already submitted Week ${activeWeek} picks. Switching to Standard + Survivor will immediately enable both modes for Week ${activeWeek}.`
+                      )
                     }
                     className="hidden"
                   />
@@ -1515,7 +1614,11 @@ export function CommissionerHub({
                     name="format"
                     checked={settings.pickemEnabled !== false && !settings.eliminatorEnabled}
                     onChange={() =>
-                      onUpdateSettings({ pickemEnabled: true, eliminatorEnabled: false })
+                      requestGuardedSettingsUpdate(
+                        { pickemEnabled: true, eliminatorEnabled: false },
+                        "Disable Survivor Mode?",
+                        `${activeWeekPickSubmitterCount} member${activeWeekPickSubmitterCount === 1 ? " has" : "s have"} already submitted Week ${activeWeek} picks. Switching to Pick'em Only will hide the Survivor pool.`
+                      )
                     }
                     className="hidden"
                   />
@@ -1541,7 +1644,11 @@ export function CommissionerHub({
                     name="format"
                     checked={settings.pickemEnabled === false}
                     onChange={() =>
-                      onUpdateSettings({ pickemEnabled: false, eliminatorEnabled: true })
+                      requestGuardedSettingsUpdate(
+                        { pickemEnabled: false, eliminatorEnabled: true },
+                        "Switch to Survivor Only?",
+                        `${activeWeekPickSubmitterCount} member${activeWeekPickSubmitterCount === 1 ? " has" : "s have"} already submitted Week ${activeWeek} picks. Switching to Survivor Only will hide standard weekly Pick'em picks.`
+                      )
                     }
                     className="hidden"
                   />
@@ -1564,9 +1671,14 @@ export function CommissionerHub({
               </label>
               <select
                 value={settings.lockPolicy || "game"}
-                onChange={(e) =>
-                  onUpdateSettings({ lockPolicy: e.target.value as "game" | "week" | "day" })
-                }
+                onChange={(e) => {
+                  const nextPolicy = e.target.value as "game" | "week" | "day";
+                  requestGuardedSettingsUpdate(
+                    { lockPolicy: nextPolicy },
+                    "Change Pick Lock Policy?",
+                    `${activeWeekPickSubmitterCount} member${activeWeekPickSubmitterCount === 1 ? " has" : "s have"} already submitted Week ${activeWeek} picks. Changing the lock policy mid-week will immediately affect which Week ${activeWeek} games are locked or editable.`
+                  );
+                }}
                 className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
               >
                 <option value="game">Individual Kickoff (Lock game-by-game as each begins)</option>
@@ -2130,6 +2242,30 @@ export function CommissionerHub({
           title={alertModal.title}
           message={alertModal.message}
           onClose={() => setAlertModal(null)}
+        />
+      )}
+
+      {/* Commissioner Quick Guide Modal */}
+      {showGuideModal && (
+        <CommissionerGuideModal onClose={() => setShowGuideModal(false)} />
+      )}
+
+      {/* Mid-Week Settings Change Guardrail Modal */}
+      {pendingSettingsChange && (
+        <ConfirmSettingsChangeModal
+          title={pendingSettingsChange.title}
+          message={pendingSettingsChange.message}
+          isUpdating={isUpdatingSettings}
+          onClose={() => setPendingSettingsChange(null)}
+          onConfirm={async () => {
+            setIsUpdatingSettings(true);
+            try {
+              await onUpdateSettings(pendingSettingsChange.updates);
+              setPendingSettingsChange(null);
+            } finally {
+              setIsUpdatingSettings(false);
+            }
+          }}
         />
       )}
     </div>

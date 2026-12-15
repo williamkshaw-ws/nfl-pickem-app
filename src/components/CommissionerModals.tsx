@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Trash2, Mail, Loader2, AlertCircle } from "lucide-react";
+import { Trash2, Mail, Loader2, AlertCircle, HelpCircle, X, AlertTriangle } from "lucide-react";
 
 interface DeleteLeagueModalProps {
   leagueName: string;
@@ -165,6 +165,158 @@ export function CommissionerAlertModal({
             className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-sm font-bold transition shadow-sm cursor-pointer"
           >
             Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface CommissionerGuideModalProps {
+  onClose: () => void;
+}
+
+export function CommissionerGuideModal({ onClose }: CommissionerGuideModalProps) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white dark:bg-slate-900 rounded-3xl p-6 w-full max-w-lg border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <HelpCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                Commissioner Quick Guide
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                How roles, pick locks, overrides, and dues work
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+            aria-label="Close guide"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-2.5 text-xs">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span className="font-bold text-slate-900 dark:text-white block mb-0.5">
+              1. Inviting Players &amp; Passwords
+            </span>
+            <span className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              Share your 5-digit league code or direct invite link from <strong>Roster &amp; Invites</strong>. Optionally require a join password in <strong>Settings</strong>.
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span className="font-bold text-slate-900 dark:text-white block mb-0.5">
+              2. Pick Locking &amp; Privacy
+            </span>
+            <span className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              New leagues default to <strong>Individual Kickoff</strong> (games lock one by one at kickoff). You can switch to Day or Week locking in <strong>Settings</strong>. Other players&apos; picks stay hidden until each game locks.
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span className="font-bold text-slate-900 dark:text-white block mb-0.5">
+              3. Missed Picks &amp; Commissioner Overrides
+            </span>
+            <span className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              Missed Pick&apos;em games score <strong>0 pts</strong>; a missed Survivor pick eliminates that player. If someone texts you late or needs a fix, enter picks on their behalf in <strong>Pick Overrides</strong>—every change is recorded in the Audit Log.
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span className="font-bold text-slate-900 dark:text-white block mb-0.5">
+              4. Dues, Payouts &amp; Admin Transfer
+            </span>
+            <span className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              Configure buy-ins in <strong>Settings</strong>, mark players paid or email unpaid members in <strong>Payouts &amp; Ledger</strong>, and transfer Commissioner control to another member in <strong>Roster &amp; Invites</strong>.
+            </span>
+          </div>
+        </div>
+
+        <div className="pt-1 text-right">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-xl text-xs font-bold transition cursor-pointer"
+          >
+            Got It
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ConfirmSettingsChangeModalProps {
+  title: string;
+  message: string;
+  isUpdating: boolean;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}
+
+export function ConfirmSettingsChangeModal({
+  title,
+  message,
+  isUpdating,
+  onClose,
+  onConfirm,
+}: ConfirmSettingsChangeModalProps) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white dark:bg-slate-900 rounded-3xl p-6 w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-lg font-black text-slate-900 dark:text-white">
+              {title}
+            </h3>
+            <p className="text-slate-600 dark:text-slate-400 text-xs mt-1 leading-relaxed">
+              {message}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex gap-3 pt-1">
+          <button
+            type="button"
+            disabled={isUpdating}
+            onClick={onClose}
+            className="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-50 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={isUpdating}
+            onClick={onConfirm}
+            className="flex-1 py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center justify-center gap-2 disabled:opacity-50 shadow-sm cursor-pointer"
+          >
+            {isUpdating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{isUpdating ? "Saving..." : "Apply Change"}</span>
           </button>
         </div>
       </div>
