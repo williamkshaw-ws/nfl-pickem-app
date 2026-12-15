@@ -1099,7 +1099,7 @@ export function LandingPage() {
                     {/* Game 1: Bills (27) over Chiefs (24) */}
                     <div className="bg-white dark:bg-slate-900 border rounded-xl overflow-hidden shadow-xs border-emerald-300 dark:border-emerald-700">
                       <div className="bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 flex justify-between items-center border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500">
-                        <span>Sun 4:25 PM • BUF -2.5</span>
+                        <span>Sun 4:25 PM | CBS</span>
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
                           Final
                         </span>
@@ -1135,7 +1135,7 @@ export function LandingPage() {
                     {/* Game 2: 49ers (31) over Lions (28) */}
                     <div className="bg-white dark:bg-slate-900 border rounded-xl overflow-hidden shadow-xs border-emerald-300 dark:border-emerald-700">
                       <div className="bg-slate-50 dark:bg-slate-800/60 px-3 py-1.5 flex justify-between items-center border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500">
-                        <span>Sun 8:20 PM • SF -3.0</span>
+                        <span>Sun 8:20 PM | NBC</span>
                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
                           Final
                         </span>
