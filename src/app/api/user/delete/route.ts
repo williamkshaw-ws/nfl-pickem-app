@@ -60,11 +60,13 @@ export async function POST(request: Request) {
     await db.collection("users").doc(userId).delete().catch(() => {});
 
     // 4. Delete all league, bracket, and squares memberships & picks for this user in 450-doc chunks
-    const [memSnap, bracketMemSnap, squaresMemSnap, picksSnap] = await Promise.all([
+    //    plus reminder logs, which keep a copy of the email address
+    const [memSnap, bracketMemSnap, squaresMemSnap, picksSnap, reminderLogsSnap] = await Promise.all([
       db.collection("memberships").where("userId", "==", userId).get(),
       db.collection("bracket_memberships").where("userId", "==", userId).get(),
       db.collection("squares_memberships").where("userId", "==", userId).get(),
       db.collection("picks").where("userId", "==", userId).get(),
+      db.collection("reminderLogs").where("userId", "==", userId).get(),
     ]);
 
     const docsToDelete = [
@@ -72,6 +74,7 @@ export async function POST(request: Request) {
       ...bracketMemSnap.docs,
       ...squaresMemSnap.docs,
       ...picksSnap.docs,
+      ...reminderLogsSnap.docs,
     ];
     const FIRESTORE_BATCH_LIMIT = 450;
     for (let i = 0; i < docsToDelete.length; i += FIRESTORE_BATCH_LIMIT) {

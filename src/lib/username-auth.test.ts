@@ -20,8 +20,28 @@ function fakeDb() {
       },
     }),
   });
-  return { collection: () => ({ where: (f: string, _op: string, v: unknown) => query(f, v) }) };
+  // Just enough of Firestore for the shared rate limits
+  const docRef = (id: string) => ({
+    id,
+    delete: async () => {
+      delete rateLimits[id];
+    },
+  });
+  return {
+    collection: (col: string) =>
+      col === "rate_limits"
+        ? { doc: (id: string) => docRef(id) }
+        : { where: (f: string, _op: string, v: unknown) => query(f, v) },
+    runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) =>
+      fn({
+        get: async (ref: { id: string }) => ({ exists: Boolean(rateLimits[ref.id]), data: () => rateLimits[ref.id] }),
+        set: (ref: { id: string }, data: DocData) => {
+          rateLimits[ref.id] = data;
+        },
+      }),
+  };
 }
+let rateLimits: Record<string, DocData> = {};
 
 vi.mock("@/lib/server-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/server-auth")>()),
@@ -69,6 +89,7 @@ beforeEach(() => {
   };
   identityCalls = [];
   sentEmails = [];
+  rateLimits = {};
   identityAnswer = (method, body) => {
     if (method === "sendOobCode") return { status: 200, body: { email: body.email } };
     if (body.email === "dana@example.test" && body.password === PASSWORD) {
@@ -132,6 +153,24 @@ describe("username sign-in", () => {
     expect(JSON.parse(res.text).code).toBe("auth/user-disabled");
   });
 
+  it("locks a username after 10 wrong passwords, counted in shared storage", async () => {
+    for (let i = 0; i < 10; i++) {
+      const res = await post(login, "/api/auth/username-login", { identifier: "dana", password: "nope" });
+      expect(res.status).toBe(401);
+    }
+    const locked = await post(login, "/api/auth/username-login", { identifier: "dana", password: PASSWORD });
+    expect(locked.status).toBe(429);
+    expect(JSON.parse(locked.text).code).toBe("auth/too-many-requests");
+    // Stored under a hash, never the username itself
+    expect(JSON.stringify(rateLimits)).not.toContain("dana");
+  });
+
+  it("clears the failure count after a successful sign-in", async () => {
+    for (let i = 0; i < 9; i++) await post(login, "/api/auth/username-login", { identifier: "dana", password: "nope" });
+    expect((await post(login, "/api/auth/username-login", { identifier: "dana", password: PASSWORD })).status).toBe(200);
+    expect(Object.keys(rateLimits)).toHaveLength(0);
+  });
+
   it("refuses an email address (those sign in directly with Firebase)", async () => {
     const res = await post(login, "/api/auth/username-login", { identifier: "dana@example.test", password: PASSWORD });
     expect(res.status).toBe(400);
@@ -156,6 +195,13 @@ describe("forgot password", () => {
   it("works with an email address too", async () => {
     await post(reset, "/api/auth/password-reset", { identifier: "Dana@Example.test" });
     expect(sentEmails.map((m) => m.to)).toEqual(["dana@example.test"]);
+  });
+
+  it("sends at most 3 reset emails an hour for one account", async () => {
+    const answers = [];
+    for (let i = 0; i < 4; i++) answers.push((await post(reset, "/api/auth/password-reset", { identifier: "dana" })).status);
+    expect(answers).toEqual([200, 200, 200, 429]);
+    expect(sentEmails).toHaveLength(3);
   });
 
   it("answers the same for unknown or disabled accounts and sends nothing", async () => {

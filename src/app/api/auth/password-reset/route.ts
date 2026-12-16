@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, errorResponse, HttpError } from "@/lib/server-auth";
-import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
+import { enforceRateLimit, enforceSharedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { cleanUsername, findAccountByUsername } from "@/lib/username-auth-server";
 import { sendPasswordResetFor } from "@/lib/password-reset";
 
@@ -19,7 +19,8 @@ export async function POST(request: Request) {
     const raw = typeof body?.identifier === "string" ? body.identifier.trim() : "";
     if (!raw || raw.length > 254) throw new HttpError(400, "Enter your email or username");
 
-    enforceRateLimit(
+    // Per-account limit is shared across servers, so nobody can flood someone's inbox
+    await enforceSharedRateLimit(
       `password-reset-id:${raw.toLowerCase()}`,
       3,
       60 * 60 * 1000,

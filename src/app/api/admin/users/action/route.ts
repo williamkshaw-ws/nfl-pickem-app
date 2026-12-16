@@ -175,6 +175,12 @@ export async function POST(request: Request) {
         await deleteDocsInChunks(db, picksSnap.docs);
       }
 
+      // 6. Delete reminder logs, which keep a copy of the email address
+      const reminderLogsSnap = await db.collection("reminderLogs").where("userId", "==", userId).get();
+      if (!reminderLogsSnap.empty) {
+        await deleteDocsInChunks(db, reminderLogsSnap.docs);
+      }
+
       return NextResponse.json({
         success: true,
         message:

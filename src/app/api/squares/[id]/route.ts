@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb, requireUser, HttpError } from "@/lib/server-auth";
-import { validateAndSanitizeBoard, generateOwnerKey } from "@/lib/squares-validation";
+import { validateAndSanitizeBoard } from "@/lib/squares-validation";
 import { resolveSquaresLiveScore, applyLiveQuartersToBoard } from "@/lib/squares-live-score";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -286,20 +286,12 @@ export async function POST(
         );
       }
     } else {
-      // Legacy pool without key: claim or generate key
-      if (caller?.uid) {
-        await poolRef.set(
-          {
-            creatorUserId: caller.uid,
-            creatorEmail: caller.email || "",
-            creatorName: caller.email?.split("@")[0] || "Commissioner",
-          },
-          { merge: true }
-        );
-      } else {
-        const newKey = generateOwnerKey();
-        await poolRef.set({ ownerKey: newKey }, { merge: true });
-      }
+      // Legacy board with neither an owner account nor an owner key: nobody can prove they made it,
+      // so it stays read-only rather than going to whoever edits it first.
+      return NextResponse.json(
+        { error: "This board has no owner on record, so it can't be edited" },
+        { status: 403 }
+      );
     }
 
     const now = new Date().toISOString();
@@ -389,10 +381,8 @@ export async function DELETE(
       if (docData?.ownerKey) {
         const headerKey = request.headers.get("x-owner-key") || "";
         isAuthorizedOrphan = Boolean(headerKey && headerKey === docData.ownerKey);
-      } else {
-        // True unkeyed legacy board with no owner credentials
-        isAuthorizedOrphan = true;
       }
+      // A legacy board with no owner account and no owner key can't be deleted by anyone here
     }
 
     if (!isOwner && !isAuthorizedOrphan) {

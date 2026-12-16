@@ -11,10 +11,9 @@ import {
 import { errorResponse, HttpError } from "@/lib/server-auth";
 import {
   getClientIp,
-  peekRateLimit,
-  recordFailure,
-  clearRateLimit,
   enforceRateLimit,
+  sharedLimitReached,
+  clearSharedRateLimit,
 } from "@/lib/rate-limit";
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -27,7 +26,8 @@ export async function POST(request: Request) {
     // Global brake on request volume + lockout after repeated failures
     enforceRateLimit(`admin-login-req:${ip}`, 20, LOGIN_WINDOW_MS);
     const failKey = `admin-login-fail:${ip}`;
-    if (peekRateLimit(failKey, MAX_FAILED_ATTEMPTS, LOGIN_WINDOW_MS)) {
+    // Failed attempts are counted in Firestore so the lockout holds across servers and restarts
+    if (await sharedLimitReached(failKey, MAX_FAILED_ATTEMPTS, LOGIN_WINDOW_MS, { record: false })) {
       throw new HttpError(429, "Too many failed attempts. Try again in 15 minutes.");
     }
 
@@ -52,11 +52,11 @@ export async function POST(request: Request) {
     const userMatches = timingSafeStringEqual(username.trim(), ADMIN_USERNAME);
     const passMatches = timingSafeStringEqual(password, ADMIN_PASSWORD);
     if (!userMatches || !passMatches) {
-      recordFailure(failKey);
+      await sharedLimitReached(failKey, MAX_FAILED_ATTEMPTS, LOGIN_WINDOW_MS);
       throw new HttpError(401, "Invalid admin username or password");
     }
 
-    clearRateLimit(failKey);
+    await clearSharedRateLimit(failKey);
     const token = createAdminToken();
 
     const response = NextResponse.json({

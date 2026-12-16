@@ -1,4 +1,5 @@
-import { HttpError } from "./server-auth";
+import crypto from "crypto";
+import { HttpError, adminDb } from "./server-auth";
 
 /**
  * Lightweight in-memory sliding-window rate limiter.
@@ -66,4 +67,69 @@ export function recordFailure(key: string) {
 
 export function clearRateLimit(key: string) {
   buckets.delete(key);
+}
+
+// ---------------------------------------------------------------------------
+// Shared limits (Firestore-backed)
+// ---------------------------------------------------------------------------
+
+/**
+ * Limits that must hold across every server instance and survive restarts (sign-in, password
+ * resets, admin login). Each key is one small Firestore doc in `rate_limits`, named by a hash so
+ * usernames and emails aren't stored. Docs carry `expireAt` for an optional Firestore TTL policy.
+ *
+ * If Firestore can't be reached the check lets the request through (the in-memory limits above
+ * still apply), so an outage never locks everyone out.
+ */
+function sharedDocRef(key: string) {
+  const id = crypto.createHash("sha256").update(key).digest("hex").slice(0, 40);
+  return adminDb().collection("rate_limits").doc(id);
+}
+
+/**
+ * Returns true if `key` already has `limit` hits inside `windowMs`. Otherwise records a hit
+ * (unless `record` is false) and returns false.
+ */
+export async function sharedLimitReached(
+  key: string,
+  limit: number,
+  windowMs: number,
+  { record = true }: { record?: boolean } = {}
+): Promise<boolean> {
+  try {
+    const ref = sharedDocRef(key);
+    return await adminDb().runTransaction(async (tx) => {
+      const now = Date.now();
+      const snap = await tx.get(ref);
+      const raw = snap.exists ? snap.data()?.hits : null;
+      const hits = (Array.isArray(raw) ? (raw as unknown[]) : []).filter(
+        (t): t is number => typeof t === "number" && now - t < windowMs
+      );
+      if (hits.length >= limit) return true;
+      if (record) {
+        hits.push(now);
+        tx.set(ref, { hits: hits.slice(-limit), expireAt: new Date(now + windowMs) });
+      }
+      return false;
+    });
+  } catch (err) {
+    console.warn("Shared rate limit unavailable, allowing request:", err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
+/** Like enforceRateLimit, but shared across all server instances. */
+export async function enforceSharedRateLimit(key: string, limit: number, windowMs: number, message?: string) {
+  if (await sharedLimitReached(key, limit, windowMs)) {
+    throw new HttpError(429, message || "Too many requests. Please slow down and try again shortly.");
+  }
+}
+
+/** Forgets a shared key's hits (e.g. after a successful login). */
+export async function clearSharedRateLimit(key: string) {
+  try {
+    await sharedDocRef(key).delete();
+  } catch {
+    // Best effort: the hits expire on their own
+  }
 }

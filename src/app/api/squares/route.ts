@@ -77,6 +77,14 @@ export async function POST(request: Request) {
         );
       }
 
+      // A legacy board with no owner account and no owner key can't be taken over by whoever saves first
+      if (!existingData.creatorUserId && !existingData.ownerKey) {
+        return NextResponse.json(
+          { error: "This board has no owner on record, so it can't be edited" },
+          { status: 403 }
+        );
+      }
+
       // If legacy pool missing creatorUserId, check legacy ownerKey
       if (!existingData.creatorUserId && existingData.ownerKey) {
         const headerKey = request.headers.get("x-owner-key") || "";
