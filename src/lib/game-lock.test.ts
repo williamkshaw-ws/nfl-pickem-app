@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isGameLockedClient } from "@/lib/game-lock";
+import { isGameLockedClient, nflGameDay } from "@/lib/game-lock";
 import { isGameLocked as isGameLockedServer } from "@/lib/server-auth";
 import { game, ms } from "@/test/fixtures";
 
 // Week 15, 2026 (Eastern Standard Time = UTC-5). Tests run with TZ=UTC, like Vercel.
+// The "day" policy groups games by US Eastern date.
 const tnf = game({ id: "tnf", home: "SEA", away: "LAR", date: "2026-12-18T01:15:00.000Z" }); // Thu 8:15 PM ET
 const early = game({ id: "early", home: "BUF", away: "NE", date: "2026-12-20T18:00:00.000Z" }); // Sun 1:00 PM ET
 const late = game({ id: "late", home: "DEN", away: "KC", date: "2026-12-20T21:25:00.000Z" }); // Sun 4:25 PM ET
@@ -59,12 +60,34 @@ describe.each(implementations)("%s", (_name, isLocked) => {
       expect(isLocked(mnf, week, "day", SUN_1PM_ET)).toBe(false);
     });
 
-    // Known gap: "day" is split by the runtime's local date. On Vercel (UTC), Sunday Night
-    // Football (8:20 PM ET = 01:20 UTC Monday) counts as Monday, so it stays open after the
-    // 1 PM ET Sunday kickoff, while a browser in US time already shows it as locked.
-    // Remove `.fails` once days are grouped by US Eastern date.
-    it.fails("locks Sunday Night Football with the rest of Sunday's games", () => {
+    it("locks Sunday Night Football with the rest of Sunday's games", () => {
+      // 8:20 PM ET Sunday is 01:20 UTC Monday; it must still count as a Sunday game.
+      expect(isLocked(snf, week, "day", SUN_1PM_ET - 1)).toBe(false);
       expect(isLocked(snf, week, "day", SUN_1PM_ET)).toBe(true);
     });
+
+    it("gives the same answer whatever time zone the code runs in", () => {
+      const original = process.env.TZ;
+      try {
+        for (const tz of ["UTC", "America/New_York", "America/Los_Angeles", "Pacific/Honolulu", "Asia/Tokyo"]) {
+          process.env.TZ = tz;
+          expect(isLocked(snf, week, "day", SUN_1PM_ET), tz).toBe(true);
+          expect(isLocked(mnf, week, "day", SUN_1PM_ET), tz).toBe(false);
+          expect(isLocked(early, week, "day", ms(tnf.date)), tz).toBe(false);
+        }
+      } finally {
+        process.env.TZ = original;
+      }
+    });
+  });
+});
+
+describe("nflGameDay", () => {
+  it("returns the US Eastern calendar date of a kickoff", () => {
+    expect(nflGameDay(snf.date)).toBe("2026-12-20");
+    expect(nflGameDay(tnf.date)).toBe("2026-12-17");
+    // Daylight saving time (EDT, UTC-4): 11:59 PM ET Sep 13 is 03:59 UTC Sep 14
+    expect(nflGameDay("2026-09-14T03:59:00.000Z")).toBe("2026-09-13");
+    expect(nflGameDay("2026-09-14T04:00:00.000Z")).toBe("2026-09-14");
   });
 });

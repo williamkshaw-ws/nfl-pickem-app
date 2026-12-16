@@ -35,6 +35,7 @@ const CommissionerHub = dynamic(
 import { authFetch } from "@/lib/api-client";
 import { getPayoutConfig, formatMoney, describeDues, buildVenmoPayUrl } from "@/lib/payouts";
 import { calculateWeeklyResults, resolveEffectiveAutoPickPolicy } from "@/lib/scoring";
+import { firstKickoffOfGameDay } from "@/lib/game-lock";
 
 const UserSettingsModal = dynamic(
   () => import("@/components/UserSettingsModal").then((m) => m.UserSettingsModal),
@@ -734,12 +735,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
           lockTime = firstGameOfWeek;
           if (now >= firstGameOfWeek) isGameLocked = true;
         } else if (lockPolicy === "day") {
-          const gameDateStr = new Date(game.date).toDateString();
-          const firstGameOfDay = Math.min(
-            ...games
-              .filter((g) => new Date(g.date).toDateString() === gameDateStr)
-              .map((g) => new Date(g.date).getTime())
-          );
+          const firstGameOfDay = firstKickoffOfGameDay(game.date, games);
           lockTime = firstGameOfDay;
           if (now >= firstGameOfDay) isGameLocked = true;
         }

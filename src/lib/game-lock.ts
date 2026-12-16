@@ -1,5 +1,31 @@
 import type { Game } from "@/types/nfl";
 
+const easternDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/**
+ * The calendar day a game is played on, in US Eastern time (e.g. "2026-12-20").
+ * Used by the "day" lock policy so every device and the server agree on which
+ * games share a day: Sunday Night Football is a Sunday game even though it
+ * kicks off after midnight UTC.
+ */
+export function nflGameDay(date: string | number | Date): string {
+  return easternDateFormatter.format(new Date(date));
+}
+
+/** Kickoff time (ms) of the earliest game on the same Eastern day as `gameDate`. */
+export function firstKickoffOfGameDay(gameDate: string, weekGames: { date: string }[]): number {
+  const day = nflGameDay(gameDate);
+  return Math.min(
+    new Date(gameDate).getTime(),
+    ...weekGames.filter((g) => nflGameDay(g.date) === day).map((g) => new Date(g.date).getTime())
+  );
+}
+
 /**
  * Determines whether picks for a given game are locked under the league's lock policy.
  */
@@ -23,13 +49,7 @@ export function isGameLockedClient(
   }
 
   if (lockPolicy === "day") {
-    const gameDateStr = new Date(game.date).toDateString();
-    const firstGameOfDay = Math.min(
-      ...weekGames
-        .filter((g) => new Date(g.date).toDateString() === gameDateStr)
-        .map((g) => new Date(g.date).getTime())
-    );
-    return now >= firstGameOfDay;
+    return now >= firstKickoffOfGameDay(game.date, weekGames);
   }
 
   return false;

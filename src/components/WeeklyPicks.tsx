@@ -11,6 +11,7 @@ import {
   isPickCorrect,
   isGameTie,
 } from "@/types/nfl";
+import { firstKickoffOfGameDay } from "@/lib/game-lock";
 import {
   CheckCircle2,
   XCircle,
@@ -486,9 +487,7 @@ export function WeeklyPicks({
               const firstGameOfWeek = Math.min(...games.map(g => new Date(g.date).getTime()));
               if (now >= firstGameOfWeek) isGameLocked = true;
             } else if (lockPolicy === "day") {
-              const gameDateStr = new Date(game.date).toDateString();
-              const firstGameOfDay = Math.min(...games.filter(g => new Date(g.date).toDateString() === gameDateStr).map(g => new Date(g.date).getTime()));
-              if (now >= firstGameOfDay) isGameLocked = true;
+              if (now >= firstKickoffOfGameDay(game.date, games)) isGameLocked = true;
             }
           }
 

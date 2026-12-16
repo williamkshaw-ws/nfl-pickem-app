@@ -148,6 +148,8 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
 /**
  * Calculates weekly results and determines the weekly winner(s) using the user's 3-tier tiebreaker rule:
  * 1. Most correct picks
+ *    (a player with no tiebreaker score entered ranks below anyone tied with them who entered one,
+ *    and cannot win the week at all if anyone in the league entered a tiebreaker)
  * 2. Tier 1: Closest to Total Combined Points (|pred_total - actual_total|)
  * 3. Tier 2: Closest to Home Team Score (|pred_home - actual_home|)
  * 4. Tier 3: Closest to Away Team Score (|pred_away - actual_away|)
@@ -277,6 +279,11 @@ export function calculateWeeklyResults(
       return b.correctPicks - a.correctPicks;
     }
 
+    // 2. A player who entered a tiebreaker always beats one who did not
+    if (Boolean(a.tiebreaker) !== Boolean(b.tiebreaker)) {
+      return a.tiebreaker ? -1 : 1;
+    }
+
     // If tiebreaker is active and both have tiebreaker diffs
     const aT1 = a.tiebreaker?.tier1TotalDiff;
     const bT1 = b.tiebreaker?.tier1TotalDiff;
@@ -320,8 +327,10 @@ export function calculateWeeklyResults(
         curr.tiebreaker?.tier3AwayDiff === prev.tiebreaker?.tier3AwayDiff;
 
       // Are they truly tied in every metric?
+      const sameTiebreakerEntry = Boolean(curr.tiebreaker) === Boolean(prev.tiebreaker);
       const trulyTied =
         sameCorrect &&
+        sameTiebreakerEntry &&
         ((!curr.tiebreaker && !prev.tiebreaker) ||
           (curr.tiebreaker?.tier1TotalDiff === undefined &&
             prev.tiebreaker?.tier1TotalDiff === undefined) ||
@@ -337,51 +346,61 @@ export function calculateWeeklyResults(
     }
   }
 
-  // Determine weekly winners (rank 1) - ONLY crowned when all games for the week are completed
-  // and at least one player actually participated with picks
-  const topRankPlayers = playerStats.filter((p) => p.rank === 1);
+  // Determine weekly winners - ONLY crowned when all games for the week are completed
+  // and at least one player actually participated with picks.
+  // A player who did not enter a tiebreaker score cannot win the week (as long as anyone
+  // entered one), so skipping the tiebreaker never pays off.
   const allCompleted = games.length > 0 && games.every((g) => g.status.completed);
   const hasActiveParticipants =
     playerStats.some((p) => p.correctPicks > 0) ||
     effectiveAllPicks.some((p) => p.week === weekNumber && Object.keys(p.picks || {}).length > 0);
 
   if (allCompleted && hasActiveParticipants) {
-    topRankPlayers.forEach((p) => {
-      const hasUserPicks = effectiveAllPicks.some(
-        (pick) => pick.userId === p.userId && pick.week === weekNumber && Object.keys(pick.picks || {}).length > 0
+    const hasUserPicks = (userId: string) =>
+      effectiveAllPicks.some(
+        (pick) => pick.userId === userId && pick.week === weekNumber && Object.keys(pick.picks || {}).length > 0
       );
-      if (hasUserPicks || p.correctPicks > 0) {
+    const anyTiebreakerEntered = playerStats.some((p) => p.tiebreaker);
+    const isEligible = (p: (typeof playerStats)[number]) =>
+      (!anyTiebreakerEntered || Boolean(p.tiebreaker)) && (hasUserPicks(p.userId) || p.correctPicks > 0);
+
+    const winner = playerStats.find(isEligible);
+    if (winner) {
+      const coWinners = playerStats.filter((p) => isEligible(p) && p.rank === winner.rank);
+      coWinners.forEach((p) => {
         p.isWeeklyWinner = true;
-      }
-    });
+      });
 
-    // Provide helpful explanations for why the winner edged out the runner-up
-    if (playerStats.length > 1) {
-      const winner = playerStats[0];
-      const second = playerStats[1];
-
-      if (winner.correctPicks === second.correctPicks) {
+      // Explain why the winner edged out the best player who did not win
+      const rival = playerStats.find((p) => !p.isWeeklyWinner);
+      if (coWinners.length > 1) {
+        coWinners.forEach((p) => {
+          p.tiebreakerExplanation = "Official Co-Winners (Tied through all 3 tiers!)";
+        });
+      } else if (rival && !rival.tiebreaker && rival.correctPicks >= winner.correctPicks) {
+        winner.tiebreakerExplanation =
+          rival.correctPicks > winner.correctPicks
+            ? "Won the week: players with more correct picks had no tiebreaker score entered"
+            : "Tied on correct picks! Won because the other player had no tiebreaker score entered";
+      } else if (rival && rival.correctPicks === winner.correctPicks) {
         if (
           winner.tiebreaker?.tier1TotalDiff !== undefined &&
-          second.tiebreaker?.tier1TotalDiff !== undefined &&
-          winner.tiebreaker.tier1TotalDiff < second.tiebreaker.tier1TotalDiff
+          rival.tiebreaker?.tier1TotalDiff !== undefined &&
+          winner.tiebreaker.tier1TotalDiff < rival.tiebreaker.tier1TotalDiff
         ) {
-          winner.tiebreakerExplanation = `Won on Tier 1 (Total Points diff: ±${winner.tiebreaker.tier1TotalDiff} vs ±${second.tiebreaker.tier1TotalDiff})`;
+          winner.tiebreakerExplanation = `Won on Tier 1 (Total Points diff: ±${winner.tiebreaker.tier1TotalDiff} vs ±${rival.tiebreaker.tier1TotalDiff})`;
         } else if (
           winner.tiebreaker?.tier2HomeDiff !== undefined &&
-          second.tiebreaker?.tier2HomeDiff !== undefined &&
-          winner.tiebreaker.tier2HomeDiff < second.tiebreaker.tier2HomeDiff
+          rival.tiebreaker?.tier2HomeDiff !== undefined &&
+          winner.tiebreaker.tier2HomeDiff < rival.tiebreaker.tier2HomeDiff
         ) {
-          winner.tiebreakerExplanation = `Tied on Total Points! Won on Tier 2 (Home Team score diff: ±${winner.tiebreaker.tier2HomeDiff} vs ±${second.tiebreaker.tier2HomeDiff})`;
+          winner.tiebreakerExplanation = `Tied on Total Points! Won on Tier 2 (Home Team score diff: ±${winner.tiebreaker.tier2HomeDiff} vs ±${rival.tiebreaker.tier2HomeDiff})`;
         } else if (
           winner.tiebreaker?.tier3AwayDiff !== undefined &&
-          second.tiebreaker?.tier3AwayDiff !== undefined &&
-          winner.tiebreaker.tier3AwayDiff < second.tiebreaker.tier3AwayDiff
+          rival.tiebreaker?.tier3AwayDiff !== undefined &&
+          winner.tiebreaker.tier3AwayDiff < rival.tiebreaker.tier3AwayDiff
         ) {
-          winner.tiebreakerExplanation = `Tied on Total & Home score! Won on Tier 3 (Away Team score diff: ±${winner.tiebreaker.tier3AwayDiff} vs ±${second.tiebreaker.tier3AwayDiff})`;
-        } else if (winner.rank === second.rank) {
-          winner.tiebreakerExplanation = "Official Co-Winners (Tied through all 3 tiers!)";
-          second.tiebreakerExplanation = "Official Co-Winners (Tied through all 3 tiers!)";
+          winner.tiebreakerExplanation = `Tied on Total & Home score! Won on Tier 3 (Away Team score diff: ±${winner.tiebreaker.tier3AwayDiff} vs ±${rival.tiebreaker.tier3AwayDiff})`;
         }
       }
     }

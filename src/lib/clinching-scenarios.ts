@@ -122,16 +122,21 @@ export function computeClinchingAnalysis(
     };
   });
 
+  // Players with no tiebreaker score entered cannot win the week (if anyone entered one),
+  // matching calculateWeeklyResults.
+  const anyTiebreakerEntered = playersWithStats.some((p) => p.tb);
+  const eligiblePlayers = anyTiebreakerEntered ? playersWithStats.filter((p) => p.tb) : playersWithStats;
+
   // Maximum possible wins if Away wins or Home wins
   const maxWinsIfAway = Math.max(
-    ...playersWithStats.map((p) => p.preWins + (p.pickTeamId === awayTeam.id ? 1 : 0))
+    ...eligiblePlayers.map((p) => p.preWins + (p.pickTeamId === awayTeam.id ? 1 : 0))
   );
   const maxWinsIfHome = Math.max(
-    ...playersWithStats.map((p) => p.preWins + (p.pickTeamId === homeTeam.id ? 1 : 0))
+    ...eligiblePlayers.map((p) => p.preWins + (p.pickTeamId === homeTeam.id ? 1 : 0))
   );
 
   // Contenders: anyone who can reach maxWins under either branch
-  const contenderPlayers = playersWithStats.filter((p) => {
+  const contenderPlayers = eligiblePlayers.filter((p) => {
     const winsIfAway = p.preWins + (p.pickTeamId === awayTeam.id ? 1 : 0);
     const winsIfHome = p.preWins + (p.pickTeamId === homeTeam.id ? 1 : 0);
     return winsIfAway === maxWinsIfAway || winsIfHome === maxWinsIfHome;

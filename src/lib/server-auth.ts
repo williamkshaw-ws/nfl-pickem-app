@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getFirestore } from "firebase-admin/firestore";
 import { adminAuth, getFirebaseAdminApp } from "@/lib/firebase-admin";
+import { firstKickoffOfGameDay } from "@/lib/game-lock";
 
 /** Error carrying an HTTP status so route handlers can return a clean response. */
 export class HttpError extends Error {
@@ -107,11 +108,7 @@ export function isGameLocked(game: any, weekGames: any[], lockPolicy: string, no
     return now >= first;
   }
   if (lockPolicy === "day") {
-    const day = new Date(game.date).toDateString();
-    const first = Math.min(
-      ...weekGames.filter((g) => new Date(g.date).toDateString() === day).map((g) => new Date(g.date).getTime())
-    );
-    return now >= first;
+    return now >= firstKickoffOfGameDay(game.date, weekGames);
   }
   return false;
 }

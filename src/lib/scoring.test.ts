@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateWeeklyResults, applyAutoPicksToWeekPicks } from "@/lib/scoring";
+import { calculateWeeklyResults, calculateSeasonStandings, applyAutoPicksToWeekPicks } from "@/lib/scoring";
 import type { UserPicks } from "@/types/nfl";
 import { game, picks, user, ms } from "@/test/fixtures";
 
@@ -173,18 +173,79 @@ describe("weekly pick'em: correct picks and 3-step tiebreaker", () => {
     expect(r.c.correctPicks).toBe(0);
   });
 
-  // Known gap: when two players tie on correct picks and only one entered a tiebreaker,
-  // the comparison falls through to alphabetical order, so "Amy" (no tiebreaker) beats "Zed".
-  // Remove `.fails` once a missing tiebreaker is ranked behind a submitted one.
-  it.fails("ranks a player who entered a tiebreaker above one who did not", () => {
-    const results = calculateWeeklyResults(
-      finishedWeek(),
+  describe("players with no tiebreaker score entered", () => {
+    it("rank below a tied player who entered one, whatever their names", () => {
+      const results = calculateWeeklyResults(
+        finishedWeek(),
+        [user("amy", "Amy"), user("zed", "Zed")],
+        [picks("amy", 1, allRight), picks("zed", 1, allRight, { tiebreaker: tb(30, 30) })],
+        1
+      );
+      expect(results.map((r) => r.userId)).toEqual(["zed", "amy"]);
+      expect(results.map((r) => r.rank)).toEqual([1, 2]);
+      expect(byId(results).zed.isWeeklyWinner).toBe(true);
+      expect(byId(results).amy.isWeeklyWinner).toBe(false);
+      expect(byId(results).zed.tiebreakerExplanation).toMatch(/no tiebreaker score/);
+    });
+
+    it("cannot win the week even with the most correct picks", () => {
+      const results = calculateWeeklyResults(
+        finishedWeek(),
+        [user("top", "Top"), user("b", "Ben"), user("c", "Cal")],
+        [
+          picks("top", 1, allRight), // 3 correct, no tiebreaker
+          picks("b", 1, twoRight, { tiebreaker: tb(24, 20) }),
+          picks("c", 1, { g1: "BAL" }, { tiebreaker: tb(24, 20) }),
+        ],
+        1
+      );
+      const r = byId(results);
+      expect(r.top).toMatchObject({ rank: 1, correctPicks: 3, isWeeklyWinner: false });
+      expect(r.b).toMatchObject({ rank: 2, isWeeklyWinner: true });
+      expect(r.c.isWeeklyWinner).toBe(false);
+      expect(r.b.tiebreakerExplanation).toMatch(/more correct picks had no tiebreaker/);
+    });
+
+    it("still lets the best player win when nobody entered a tiebreaker", () => {
+      const results = calculateWeeklyResults(
+        finishedWeek(),
+        [user("a", "Amy"), user("b", "Ben")],
+        [picks("a", 1, twoRight), picks("b", 1, allRight)],
+        1
+      );
+      expect(byId(results).b.isWeeklyWinner).toBe(true);
+      expect(byId(results).a.isWeeklyWinner).toBe(false);
+    });
+
+    it("are not crowned as co-winners alongside a tied player who entered one", () => {
+      const results = calculateWeeklyResults(
+        finishedWeek(),
+        [user("a", "Amy"), user("b", "Ben"), user("c", "Cal")],
+        [
+          picks("a", 1, allRight),
+          picks("b", 1, allRight),
+          picks("c", 1, allRight, { tiebreaker: tb(10, 10) }),
+        ],
+        1
+      );
+      expect(results.filter((r) => r.isWeeklyWinner).map((r) => r.userId)).toEqual(["c"]);
+      // The two without a tiebreaker share 2nd place
+      expect(byId(results).a.rank).toBe(2);
+      expect(byId(results).b.rank).toBe(2);
+    });
+  });
+});
+
+describe("season standings count weekly wins with the tiebreaker-entry rule", () => {
+  it("credits the weekly win to the player who entered a tiebreaker", () => {
+    const standings = calculateSeasonStandings(
+      { 1: finishedWeek() },
       [user("amy", "Amy"), user("zed", "Zed")],
-      [picks("amy", 1, allRight), picks("zed", 1, allRight, { tiebreaker: tb(30, 30) })],
-      1
+      [picks("amy", 1, allRight), picks("zed", 1, allRight, { tiebreaker: tb(30, 30) })]
     );
-    expect(results[0].userId).toBe("zed");
-    expect(results[0].rank).toBe(1);
+    const s = byId(standings);
+    expect(s.zed.weeklyWins).toBe(1);
+    expect(s.amy.weeklyWins).toBe(0);
   });
 });
 
