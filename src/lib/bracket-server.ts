@@ -163,12 +163,14 @@ export async function fetchLivePlayoffResults(
     winner: string;
   }
 
+  // Bucket 4 is the Super Bowl. ESPN numbers postseason weeks 1 Wild Card, 2 Divisional,
+  // 3 Conference, 4 Pro Bowl (AFC vs NFC, skipped below) and 5 Super Bowl, so weeks 4 and 5 both feed it.
   const completedByWeek: Record<number, ParsedEspnGame[]> = { 1: [], 2: [], 3: [], 4: [] };
   let firstKickoffMs: number | null = null;
   let anyGameStarted = false;
 
   try {
-    const weeks = [1, 2, 3, 4];
+    const weeks = [1, 2, 3, 4, 5];
     const responses = await Promise.all(
       weeks.map(async (week) => {
         try {
@@ -234,7 +236,7 @@ export async function fetchLivePlayoffResults(
         else if (awayScore > homeScore) winner = awayAbbr;
 
         if (winner) {
-          completedByWeek[week].push({
+          completedByWeek[Math.min(week, 4)].push({
             homeAbbr,
             awayAbbr,
             homeScore,
@@ -340,12 +342,16 @@ export async function loadBracketPoolPayload(
     fetchLivePlayoffSeeds(),
   ]);
 
-  const seedsToEvaluate: PlayoffSeeds =
-    (poolData.isLocked || poolData.isSimulated) &&
-    poolData.seeds?.afc?.length === 7 &&
-    poolData.seeds?.nfc?.length === 7
+  const hasFullSeeds = (s?: PlayoffSeeds | null): s is PlayoffSeeds =>
+    s?.afc?.length === 7 && s?.nfc?.length === 7;
+
+  // Seeds frozen when the real tournament locked. Seeds saved by a commissioner simulation, or the
+  // hard-coded placeholder seeds used when ESPN standings were unreachable, are never trusted here.
+  const frozenRealSeeds =
+    poolData.isLocked && !poolData.isSimulated && hasFullSeeds(poolData.seeds) && poolData.seeds.source !== "fallback"
       ? poolData.seeds
-      : liveSeeds;
+      : null;
+  const seedsToEvaluate: PlayoffSeeds = frozenRealSeeds ?? liveSeeds;
 
   const livePlayoff = await fetchLivePlayoffResults(seedsToEvaluate);
   const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
@@ -356,9 +362,11 @@ export async function loadBracketPoolPayload(
     poolData.isSimulated && !livePlayoff.anyGameStarted && !lockTimePassed
   );
 
+  // A simulation that expired at kickoff leaves only fake results behind: start from real ESPN results only
+  const realBaseResults: SimulationResults = poolData.isSimulated ? {} : storedResults;
   const activeResults: SimulationResults = effectiveIsSimulated
     ? storedResults
-    : { ...storedResults, ...livePlayoff.results };
+    : { ...realBaseResults, ...livePlayoff.results };
 
   const resultsChanged =
     !effectiveIsSimulated &&
@@ -375,11 +383,8 @@ export async function loadBracketPoolPayload(
   );
 
   const activeSeeds: PlayoffSeeds =
-    (realTournamentLocked || effectiveIsSimulated) &&
-    poolData.seeds?.afc?.length === 7 &&
-    poolData.seeds?.nfc?.length === 7
-      ? poolData.seeds
-      : liveSeeds;
+    effectiveIsSimulated && hasFullSeeds(poolData.seeds) ? poolData.seeds : seedsToEvaluate;
+  const canFreezeSeeds = activeSeeds.source !== "fallback";
 
   const isAutoLocked = Boolean(effectiveIsSimulated || realTournamentLocked);
 
@@ -440,9 +445,9 @@ export async function loadBracketPoolPayload(
   const poolNeedsLockFreeze =
     realTournamentLocked &&
     (!poolData.isLocked ||
+      Boolean(poolData.isSimulated) ||
       poolData.lockTime !== lockTime ||
-      poolData.seeds?.afc?.length !== 7 ||
-      poolData.seeds?.nfc?.length !== 7);
+      (canFreezeSeeds && activeSeeds !== frozenRealSeeds));
 
   if (resultsChanged || poolNeedsLockFreeze || (poolData.lockTime && poolData.lockTime !== lockTime)) {
     const poolUpdate: Record<string, unknown> = {
@@ -457,8 +462,11 @@ export async function loadBracketPoolPayload(
     }
     if (realTournamentLocked) {
       poolUpdate.isLocked = true;
-      poolUpdate.seeds = activeSeeds;
       poolUpdate.lockTime = lockTime;
+      // Never freeze placeholder seeds: retry with live ESPN seeds on the next load instead
+      if (canFreezeSeeds) {
+        poolUpdate.seeds = activeSeeds;
+      }
     } else if (poolData.lockTime !== lockTime) {
       poolUpdate.lockTime = lockTime;
     }

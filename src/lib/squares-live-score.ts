@@ -1,5 +1,5 @@
 import type FirebaseFirestore from "firebase-admin/firestore";
-import { resolveTeamAbbr, isTeamMatch } from "@/lib/nfl-teams";
+import { resolveTeamAbbr, isTeamMatch, NFL_ABBR_MAP } from "@/lib/nfl-teams";
 import type { SquaresBoardState } from "@/lib/squares-validation";
 
 export interface CompetitorParsed {
@@ -180,9 +180,17 @@ async function fetchCurrentScoreboardGames(): Promise<ParsedGame[]> {
     console.error("Failed to fetch ESPN current scoreboard:", e);
   }
 
-  // Fallback to Super Bowl postseason weeks (week 4 in 2026+ schedule, week 5 legacy)
+  // Fallback to the Super Bowl. ESPN's postseason week 5 is the Super Bowl and week 4 is the
+  // Pro Bowl (AFC vs NFC), so try 5 first and never settle for an all-star game.
+  const isRealNflGame = (ev: EspnEvent) => {
+    const comps = ev?.competitions?.[0]?.competitors ?? [];
+    return (
+      comps.length === 2 &&
+      comps.every((c) => Boolean(NFL_ABBR_MAP[String(c?.team?.abbreviation || "").toUpperCase()]))
+    );
+  };
   if (events.length === 0) {
-    for (const sbWeek of [4, 5]) {
+    for (const sbWeek of [5, 4]) {
       try {
         const resPost = await fetch(
           `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=3&week=${sbWeek}`,
@@ -190,7 +198,9 @@ async function fetchCurrentScoreboardGames(): Promise<ParsedGame[]> {
         );
         if (resPost.ok) {
           const postData = await resPost.json();
-          const postEvents = Array.isArray(postData?.events) ? postData.events : [];
+          const postEvents: EspnEvent[] = (Array.isArray(postData?.events) ? postData.events : []).filter(
+            isRealNflGame
+          );
           if (postEvents.length > 0) {
             events = postEvents;
             break;
@@ -262,8 +272,12 @@ export async function resolveSquaresLiveScore({
     const topCompetitor = isTopHome ? g.homeTeam : g.awayTeam;
     const leftCompetitor = isTopHome ? g.awayTeam : g.homeTeam;
 
+    // ESPN reports "End of 1st Quarter" / "End of 3rd Quarter" while period is still 1 / 3
+    const detailLower = g.status.detail.toLowerCase();
+    const isEndOf = (ordinal: string) => detailLower.includes(`end of ${ordinal}`);
+
     const hasQ1Ended =
-      (g.status.period > 1 || g.status.completed) &&
+      (g.status.period > 1 || g.status.completed || isEndOf("1st")) &&
       topCompetitor.linescores.length >= 1 &&
       leftCompetitor.linescores.length >= 1;
     const q1Top = hasQ1Ended ? topCompetitor.linescores[0] : null;
@@ -271,7 +285,8 @@ export async function resolveSquaresLiveScore({
 
     const hasQ2Ended =
       (g.status.period > 2 ||
-        g.status.detail.toLowerCase().includes("half") ||
+        detailLower.includes("half") ||
+        isEndOf("2nd") ||
         g.status.completed) &&
       topCompetitor.linescores.length >= 2 &&
       leftCompetitor.linescores.length >= 2;
@@ -283,7 +298,7 @@ export async function resolveSquaresLiveScore({
       : null;
 
     const hasQ3Ended =
-      (g.status.period > 3 || g.status.completed) &&
+      (g.status.period > 3 || g.status.completed || isEndOf("3rd")) &&
       topCompetitor.linescores.length >= 3 &&
       leftCompetitor.linescores.length >= 3;
     const q3Top = hasQ3Ended

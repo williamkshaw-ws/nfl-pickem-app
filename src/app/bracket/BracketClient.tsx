@@ -526,15 +526,36 @@ function BracketApp() {
           if (data.leaderboard) {
             setLeaderboard(data.leaderboard);
           }
+        } else {
+          const errJson = await res.json().catch(() => ({}));
+          if (res.status === 403) {
+            // The bracket locked while this page was open: stop accepting picks the server will reject
+            setIsLocked(true);
+          }
+          showToast(errJson.error || "Your picks could not be saved. Please try again.");
         }
       } catch (err) {
         console.error("Error saving picks:", err);
+        showToast("Network error: your picks were not saved.");
       } finally {
         setSavingPicks(false);
       }
     },
-    [user, isLocked, poolId, getAuthToken]
+    [user, isLocked, poolId, getAuthToken, showToast]
   );
+
+  // Lock the bracket on screen at kickoff, even if the page was opened before the lock time.
+  // Once locked, the live poll below refreshes the leaderboard and reveals everyone's picks.
+  useEffect(() => {
+    if (isLocked || isSimulated || !poolData?.lockTime) return;
+    const lockMs = new Date(poolData.lockTime).getTime();
+    if (isNaN(lockMs)) return;
+    const delay = Math.max(0, lockMs - Date.now());
+    // setTimeout overflows past ~24.8 days; a page left open that long reloads the pool anyway
+    if (delay > 2_000_000_000) return;
+    const timer = setTimeout(() => setIsLocked(true), delay);
+    return () => clearTimeout(timer);
+  }, [isLocked, isSimulated, poolData?.lockTime]);
 
   const debouncedSavePicksToBackend = useCallback(
     (newPicks: BracketPicks, newTb: TiebreakerPrediction, delayMs = 600) => {
