@@ -82,6 +82,8 @@ export async function fetchEspnWeekGames(
     const fullUrl = `${url}?${params.toString()}`;
     const res = await fetch(fullUrl, {
       next: { revalidate: 15 }, // Cache for 15 seconds to ensure near real-time live scores
+      // Pick saves wait on this call, so never let a slow ESPN response hang them
+      signal: AbortSignal.timeout(6000),
       headers: {
         Accept: "application/json",
       },

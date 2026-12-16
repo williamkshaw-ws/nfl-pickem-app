@@ -9,6 +9,7 @@ import {
   HttpError,
 } from "@/lib/server-auth";
 import { getDatabase } from "@/lib/storage";
+import { getLiveWeekGames, getEffectiveGamesByWeek } from "@/lib/live-schedule";
 import { calculateSurvivorStatus } from "@/lib/scoring";
 import type { UserPicks } from "@/types/nfl";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -50,13 +51,10 @@ export async function POST(
 
     const jsonDb = getDatabase();
     const currentWeek = league.settings?.currentWeek || jsonDb.settings?.currentWeek || 1;
-    let weekGames = jsonDb.gamesByWeek[targetWeek] || [];
-    if (weekGames.length === 0 || weekGames.some((g) => String(g.id).startsWith("w"))) {
-      const sysSnap = await db.collection("system_nfl_games").doc(String(targetWeek)).get();
-      if (sysSnap.exists && Array.isArray(sysSnap.data()?.games)) {
-        weekGames = sysSnap.data()!.games;
-      }
-    }
+    // Locks must follow real kickoff times and live status, not the bundled seed schedule
+    // (it misses flexed games and never sees a game start).
+    const seasonYear = league.settings?.seasonYear || jsonDb.settings?.seasonYear || 2026;
+    const weekGames = await getLiveWeekGames(db, targetWeek, seasonYear);
     const lockPolicy = league.settings?.lockPolicy || "game";
     const now = Date.now();
 
@@ -116,6 +114,30 @@ export async function POST(
     let survivorLockedIgnored = false;
 
     if (eliminatorPick && typeof eliminatorPick === "string" && eliminatorPick !== existingElimPick) {
+      // Once the current survivor pick's game has locked, the pick can't be swapped for another team
+      // (only a commissioner override may change it).
+      if (!isOverride && existingElimPick) {
+        const currentElimGame = weekGames.find(
+          (g) => g.homeTeam.id === existingElimPick || g.awayTeam.id === existingElimPick
+        );
+        if (currentElimGame && isGameLocked(currentElimGame, weekGames, lockPolicy, now)) {
+          if (Object.keys(safePicks).length === 0) {
+            throw new HttpError(400, "Your survivor pick is locked and can't be changed");
+          }
+          survivorLockedIgnored = true;
+          survivorPickToSave = existingElimPick;
+          const matchLabel = `${currentElimGame.awayTeam.abbreviation || currentElimGame.awayTeam.name} @ ${currentElimGame.homeTeam.abbreviation || currentElimGame.homeTeam.name}`;
+          lockedIgnoredGames.push(`Survivor (${matchLabel})`);
+        }
+      }
+    }
+
+    if (
+      !survivorLockedIgnored &&
+      eliminatorPick &&
+      typeof eliminatorPick === "string" &&
+      eliminatorPick !== existingElimPick
+    ) {
       if (!isOverride) {
         // Enforce that eliminated players cannot make survivor picks in subsequent weeks
         const allLeaguePicksSnap = await db
@@ -130,8 +152,9 @@ export async function POST(
         const memberUsers = allLeagueMembersSnap.docs.map((d) => ({ id: d.data().userId }));
         const rawPicks = allLeaguePicksSnap.docs.map((d) => d.data() as UserPicks);
 
+        const effectiveGamesByWeek = await getEffectiveGamesByWeek(db, { week: targetWeek, games: weekGames });
         const statuses = calculateSurvivorStatus(
-          jsonDb.gamesByWeek,
+          effectiveGamesByWeek,
           memberUsers,
           rawPicks,
           currentWeek,

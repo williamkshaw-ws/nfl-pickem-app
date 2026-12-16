@@ -1,7 +1,7 @@
 import { adminDb } from "@/lib/server-auth";
 import { Resend } from "resend";
 import { getDatabase, detectCurrentWeek, stripOddsFromGames } from "@/lib/storage";
-import { fetchEspnWeekGames } from "@/lib/espn";
+import { getLiveWeekGames } from "@/lib/live-schedule";
 import type { Game, UserPicks } from "@/types/nfl";
 import { calculateSurvivorStatus, SurvivorUserStatus } from "@/lib/scoring";
 import type { AppError } from "@/lib/errors";
@@ -64,36 +64,8 @@ export async function processKickoffReminders({
   const detectedWeek = detectCurrentWeek(gamesByWeek);
   const activeWeek = targetWeek && targetWeek >= 1 && targetWeek <= 18 ? targetWeek : detectedWeek;
 
-  let weekGames = gamesByWeek[activeWeek] || [];
-  const isPlaceholder =
-    weekGames.length === 0 ||
-    weekGames.some(
-      (g) =>
-        g.homeTeam?.abbreviation === "TBD" ||
-        String(g.id).startsWith("placeholder") ||
-        /^w\d+-g\d+$/.test(String(g.id))
-    );
-
-  if (isPlaceholder) {
-    try {
-      const cachedDoc = await db.collection("system_nfl_games").doc(String(activeWeek)).get();
-      if (cachedDoc.exists && Array.isArray(cachedDoc.data()?.games) && cachedDoc.data()!.games.length > 0) {
-        weekGames = stripOddsFromGames(cachedDoc.data()!.games);
-      } else {
-        const espnRes = await fetchEspnWeekGames(activeWeek, jsonDb.settings?.seasonYear || 2026);
-        if (espnRes.games && espnRes.games.length > 0) {
-          weekGames = espnRes.games;
-          await db
-            .collection("system_nfl_games")
-            .doc(String(activeWeek))
-            .set({ week: activeWeek, games: espnRes.games, updatedAt: new Date().toISOString() }, { merge: true })
-            .catch(() => {});
-        }
-      }
-    } catch (err) {
-      console.warn("Kickoff reminders fallback schedule lookup warning:", err);
-    }
-  }
+  // Use the live schedule so flexed kickoff times decide when the reminder goes out
+  const weekGames = await getLiveWeekGames(db, activeWeek, jsonDb.settings?.seasonYear || 2026);
 
   const totalGames = weekGames.length;
   const validGameIds = new Set(weekGames.map((g) => String(g.id)));
