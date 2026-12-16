@@ -1,7 +1,7 @@
 import { adminDb } from "@/lib/server-auth";
 import { Resend } from "resend";
-import { getDatabase, detectCurrentWeek, stripOddsFromGames } from "@/lib/storage";
-import { getLiveWeekGames } from "@/lib/live-schedule";
+import { getDatabase, detectCurrentWeek } from "@/lib/storage";
+import { getLiveWeekGames, getEffectiveGamesByWeek } from "@/lib/live-schedule";
 import type { Game, UserPicks } from "@/types/nfl";
 import { calculateSurvivorStatus, SurvivorUserStatus } from "@/lib/scoring";
 import type { AppError } from "@/lib/errors";
@@ -12,6 +12,45 @@ function getResendClient() {
 
 function escapeHtml(s: unknown): string {
   return String(s ?? "").replace(/[&<>"']/g, (c: string) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[c]);
+}
+
+/** Reminders go out this long before the first kickoff of the week. */
+export const REMINDER_LEAD_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Whether a scheduled run should send the week's reminder now. The cron runs every few minutes,
+ * so the first run inside the last REMINDER_LEAD_MS before kickoff sends it; reminderLogs stop
+ * later runs from sending it twice.
+ */
+export function reminderWindow(
+  firstKickoffMs: number | null,
+  now: number = Date.now()
+): { status: "send" | "too_early" | "kicked_off" | "no_games"; reason?: string } {
+  if (firstKickoffMs === null || !Number.isFinite(firstKickoffMs)) {
+    return { status: "no_games", reason: "No games scheduled for active week" };
+  }
+  const msUntilKickoff = firstKickoffMs - now;
+  if (msUntilKickoff <= 0) {
+    return { status: "kicked_off", reason: "First game of the week has already kicked off" };
+  }
+  if (msUntilKickoff > REMINDER_LEAD_MS) {
+    return {
+      status: "too_early",
+      reason: `Not yet ${REMINDER_LEAD_MS / 3600000} hours before kickoff (${(msUntilKickoff / 3600000).toFixed(2)}h to go)`,
+    };
+  }
+  return { status: "send" };
+}
+
+/** "8:15 PM ET" style kickoff time for the email. */
+function easternKickoffTime(date: string): string {
+  return (
+    new Date(date).toLocaleTimeString("en-US", {
+      timeZone: "America/New_York",
+      hour: "numeric",
+      minute: "2-digit",
+    }) + " ET"
+  );
 }
 
 export interface ReminderRecipient {
@@ -75,21 +114,8 @@ export async function processKickoffReminders({
     if (g?.awayTeam?.id) validTeamIds.add(String(g.awayTeam.id));
   }
 
-  // Load full system_nfl_games once so Survivor status checks across prior weeks stay accurate
-  const effectiveGamesByWeek: Record<number, Game[]> = { ...gamesByWeek };
-  const sysGamesSnap = await db.collection("system_nfl_games").get().catch(() => null);
-  if (sysGamesSnap) {
-    sysGamesSnap.forEach((doc) => {
-      const wNum = parseInt(doc.id, 10);
-      const cachedGames = doc.data()?.games;
-      if (!isNaN(wNum) && Array.isArray(cachedGames) && cachedGames.length > 0) {
-        effectiveGamesByWeek[wNum] = stripOddsFromGames(cachedGames);
-      }
-    });
-  }
-  if (weekGames.length > 0) {
-    effectiveGamesByWeek[activeWeek] = weekGames;
-  }
+  // Every week's results for survivor checks; loaded only once we know reminders go out
+  let effectiveGamesByWeek: Record<number, Game[]> = {};
 
   // Cache league config & Survivor status per leagueId so we compute each league at most once per run
   const leagueContextCache = new Map<
@@ -177,39 +203,25 @@ export async function processKickoffReminders({
   const firstGame = sortedGames[0];
   const kickoffDate = firstGame ? new Date(firstGame.date).toISOString() : null;
 
-  // Guard for daily cron runs: only send when within ~2 hours (0 < delta <= 2.75h)
-  // before the first game of the week, unless manually forced or dry-run.
+  // Scheduled runs send on the first run within REMINDER_LEAD_MS of the week's first kickoff,
+  // whatever day that is. Manual forced runs and dry runs skip the timing check.
   if (!force && !dryRun) {
-    if (!firstGame) {
-      return {
-        success: true,
-        activeWeek,
-        kickoffDate: null,
-        dryRun,
-        skippedReason: "No games scheduled for active week",
-        totalEligibleUsers: 0,
-        remindersSent: 0,
-        recipients: [],
-      };
-    }
-    const msUntilKickoff = new Date(firstGame.date).getTime() - Date.now();
-    const maxWindowMs = 2.75 * 60 * 60 * 1000;
-    if (msUntilKickoff <= 0 || msUntilKickoff > maxWindowMs) {
+    const window = reminderWindow(firstGame ? new Date(firstGame.date).getTime() : null);
+    if (window.status !== "send") {
       return {
         success: true,
         activeWeek,
         kickoffDate,
         dryRun,
-        skippedReason:
-          msUntilKickoff <= 0
-            ? "First game of the week has already kicked off"
-            : `Outside 2-hour pre-kickoff window (${(msUntilKickoff / 3600000).toFixed(2)}h until kickoff)`,
+        skippedReason: window.reason,
         totalEligibleUsers: 0,
         remindersSent: 0,
         recipients: [],
       };
     }
   }
+
+  effectiveGamesByWeek = await getEffectiveGamesByWeek(db, { week: activeWeek, games: weekGames });
 
   // 2. Query all users who have enabled emailNotifications
   const usersSnap = await db
@@ -373,7 +385,7 @@ export async function processKickoffReminders({
               Lock In Your Week ${activeWeek} Picks! 🏈
             </h1>
             <p style="color: #94a3b8; font-size: 14px; margin: 0; font-weight: 500;">
-              The first game of Week ${activeWeek}${firstGame?.shortName ? ` (${escapeHtml(firstGame.shortName)})` : ""} kicks off in approximately 2 hours.
+              The first game of Week ${activeWeek}${firstGame?.shortName ? ` (${escapeHtml(firstGame.shortName)})` : ""} kicks off at ${firstGame ? easternKickoffTime(firstGame.date) : "soon"}.
             </p>
           </div>
 
