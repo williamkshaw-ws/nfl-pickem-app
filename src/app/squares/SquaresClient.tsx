@@ -412,7 +412,7 @@ function SquaresPoolApp() {
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showCreateBoardModal, setShowCreateBoardModal] = useState(false);
-  const [newBoardTitle, setNewBoardTitle] = useState("Super Bowl LIX Squares");
+  const [newBoardTitle, setNewBoardTitle] = useState("Super Bowl LXI Squares");
   const [newBoardTopTeam, setNewBoardTopTeam] = useState("Buffalo Bills");
   const [newBoardLeftTeam, setNewBoardLeftTeam] = useState("San Francisco 49ers");
   const [createSelectedGameId, setCreateSelectedGameId] = useState("");
@@ -829,7 +829,7 @@ function SquaresPoolApp() {
       if (!token) throw new Error("Please log in to create a board");
 
       const freshBoard: SquaresBoardState = {
-        title: newBoardTitle.trim() || "Super Bowl LIX Squares",
+        title: newBoardTitle.trim() || "Super Bowl LXI Squares",
         topTeam: newBoardTopTeam.trim() || "Buffalo Bills",
         leftTeam: newBoardLeftTeam.trim() || "San Francisco 49ers",
         topNumbers: [...DEFAULT_TOP_NUMBERS],
@@ -899,7 +899,7 @@ function SquaresPoolApp() {
       setNewBoardLeftTeam(firstGame.homeTeam);
       setCreateSelectedGameId(firstGame.id);
     } else {
-      setNewBoardTitle("Super Bowl LIX Squares");
+      setNewBoardTitle("Super Bowl LXI Squares");
       setNewBoardTopTeam("Buffalo Bills");
       setNewBoardLeftTeam("San Francisco 49ers");
       setCreateSelectedGameId("");
@@ -3501,7 +3501,7 @@ function SquaresPoolApp() {
                   type="text"
                   required
                   autoFocus
-                  placeholder="e.g. Super Bowl LIX Squares"
+                  placeholder="e.g. Super Bowl LXI Squares"
                   value={newBoardTitle}
                   onChange={(e) => {
                     setNewBoardTitle(e.target.value);

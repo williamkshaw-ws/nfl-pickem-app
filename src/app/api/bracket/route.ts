@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, HttpError } from "@/lib/server-auth";
+import { adminDb, requireUser, requireVerifiedUser, HttpError } from "@/lib/server-auth";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   generateBracketPoolId,
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
     const ip = getClientIp(request);
     enforceRateLimit(`bracket_create:${ip}`, 20, 60_000, "Too many pools created. Please wait a moment.");
 
-    const caller = await requireUser(request);
+    const caller = await requireVerifiedUser(request);
     const body = await request.json().catch(() => ({}));
     const poolName = typeof body?.name === "string" && body.name.trim()
       ? body.name.trim().slice(0, 60)

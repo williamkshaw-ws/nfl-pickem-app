@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, HttpError } from "@/lib/server-auth";
+import { adminDb, requireUser, requireVerifiedUser, HttpError } from "@/lib/server-auth";
 import { validateAndSanitizeBoard, generateOwnerKey } from "@/lib/squares-validation";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     // Authentication: Only authenticated users can create or publish a squares pool
     let caller;
     try {
-      caller = await requireUser(request);
+      caller = await requireVerifiedUser(request);
     } catch (authErr: unknown) {
       const msg = authErr instanceof HttpError ? authErr.message : "Authentication required";
       return NextResponse.json(

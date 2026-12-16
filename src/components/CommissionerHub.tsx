@@ -2227,18 +2227,17 @@ export function CommissionerHub({
               </div>
               <div>
                 <h3 className="text-xl font-black text-slate-900 dark:text-white">
-                  Ban User
+                  Ban from League
                 </h3>
                 <p className="text-slate-500 dark:text-slate-400 text-xs mt-1">
-                  Ban <strong className="text-slate-900 dark:text-white">{userToBan.name}</strong> from
-                  the platform?
+                  Ban <strong className="text-slate-900 dark:text-white">{userToBan.name}</strong> from{" "}
+                  {settings.leagueName}?
                 </p>
               </div>
             </div>
 
             <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-700 dark:text-rose-300 font-medium">
-              🚫 This will permanently disable their account in Firebase Auth, remove them from this
-              league, and prevent them from logging in.
+              🚫 This will remove their membership and picks from this league and block them from rejoining with the invite code. Their global PocketPicks account remains active.
             </div>
 
             <div className="flex gap-3 pt-2">
@@ -2257,7 +2256,7 @@ export function CommissionerHub({
                 className="flex-1 py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition flex items-center justify-center gap-2 disabled:opacity-50 shadow-sm"
               >
                 {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Ban className="w-4 h-4" />}
-                <span>{actionLoading ? "Banning..." : "Ban User"}</span>
+                <span>{actionLoading ? "Banning..." : "Ban Member"}</span>
               </button>
             </div>
           </div>

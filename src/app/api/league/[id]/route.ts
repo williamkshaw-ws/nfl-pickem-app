@@ -748,24 +748,30 @@ export async function DELETE(
     await requireCommissioner(leagueId, caller.uid);
 
     const db = adminDb();
+    const leagueRef = db.collection("leagues").doc(leagueId);
 
-    // Delete the league
-    await db.collection("leagues").doc(leagueId).delete();
+    // Fetch all memberships, picks, and overrideLogs for this league
+    const [memSnap, picksSnap, overrideLogsSnap] = await Promise.all([
+      db.collection("memberships").where("leagueId", "==", leagueId).get(),
+      db.collection("picks").where("leagueId", "==", leagueId).get(),
+      leagueRef.collection("overrideLogs").get(),
+    ]);
 
-    // Delete all memberships for this league
-    const memSnap = await db.collection("memberships").where("leagueId", "==", leagueId).get();
-    const batch = db.batch();
-    memSnap.docs.forEach((doc) => {
-      batch.delete(doc.ref);
-    });
+    const refsToDelete = [
+      ...memSnap.docs.map((doc) => doc.ref),
+      ...picksSnap.docs.map((doc) => doc.ref),
+      ...overrideLogsSnap.docs.map((doc) => doc.ref),
+    ];
 
-    // Delete all picks for this league
-    const picksSnap = await db.collection("picks").where("leagueId", "==", leagueId).get();
-    picksSnap.docs.forEach((doc) => {
-      batch.delete(doc.ref);
-    });
+    const FIRESTORE_BATCH_LIMIT = 450;
+    for (let i = 0; i < refsToDelete.length; i += FIRESTORE_BATCH_LIMIT) {
+      const batch = db.batch();
+      refsToDelete.slice(i, i + FIRESTORE_BATCH_LIMIT).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
 
-    await batch.commit();
+    // Delete the league document
+    await leagueRef.delete();
 
     return NextResponse.json({ success: true });
   } catch (err: any) {

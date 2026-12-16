@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireUser, adminDb, HttpError } from "@/lib/server-auth";
+import { requireVerifiedUser, adminDb, HttpError } from "@/lib/server-auth";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { extractSquaresCode } from "@/lib/squares-validation";
 
 export async function POST(request: Request) {
   try {
-    const caller = await requireUser(request);
+    const caller = await requireVerifiedUser(request);
     const ip = getClientIp(request);
 
     // Rate limit: max 30 join attempts per 10 minutes per user/IP

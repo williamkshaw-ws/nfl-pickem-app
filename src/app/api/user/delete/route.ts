@@ -59,29 +59,24 @@ export async function POST(request: Request) {
     }
     await db.collection("users").doc(userId).delete().catch(() => {});
 
-    // 4. Delete all league, bracket, and squares memberships for this user
-    const [memSnap, bracketMemSnap, squaresMemSnap] = await Promise.all([
+    // 4. Delete all league, bracket, and squares memberships & picks for this user in 450-doc chunks
+    const [memSnap, bracketMemSnap, squaresMemSnap, picksSnap] = await Promise.all([
       db.collection("memberships").where("userId", "==", userId).get(),
       db.collection("bracket_memberships").where("userId", "==", userId).get(),
       db.collection("squares_memberships").where("userId", "==", userId).get(),
+      db.collection("picks").where("userId", "==", userId).get(),
     ]);
 
-    const memDocs = [...memSnap.docs, ...bracketMemSnap.docs, ...squaresMemSnap.docs];
-    if (memDocs.length > 0) {
+    const docsToDelete = [
+      ...memSnap.docs,
+      ...bracketMemSnap.docs,
+      ...squaresMemSnap.docs,
+      ...picksSnap.docs,
+    ];
+    const FIRESTORE_BATCH_LIMIT = 450;
+    for (let i = 0; i < docsToDelete.length; i += FIRESTORE_BATCH_LIMIT) {
       const batch = db.batch();
-      memDocs.forEach((doc) => batch.delete(doc.ref));
-      await batch.commit().catch(() => {});
-    }
-
-    // 5. Delete all picks submitted by this user
-    const picksSnap = await db
-      .collection("picks")
-      .where("userId", "==", userId)
-      .get();
-
-    if (!picksSnap.empty) {
-      const batch = db.batch();
-      picksSnap.docs.forEach((doc) => batch.delete(doc.ref));
+      docsToDelete.slice(i, i + FIRESTORE_BATCH_LIMIT).forEach((doc) => batch.delete(doc.ref));
       await batch.commit().catch(() => {});
     }
 

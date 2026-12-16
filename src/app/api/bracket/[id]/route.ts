@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, HttpError } from "@/lib/server-auth";
+import { adminDb, requireUser, requireVerifiedUser, HttpError } from "@/lib/server-auth";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   extractBracketCode,
@@ -67,7 +67,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const caller = await requireUser(request);
+    const caller = await requireVerifiedUser(request);
     enforceRateLimit(`bracket_post:${caller.uid}`, 60, 60_000, "Too many bracket updates. Please slow down.");
 
     const { id } = await params;
