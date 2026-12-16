@@ -90,6 +90,10 @@ export function validateAndSanitizeBoard(raw: unknown): SquaresBoardState {
     };
   };
 
+  const cleanVenmo = obj.venmoHandle
+    ? sanitizeString(obj.venmoHandle, 30).replace(/^@+/, "").trim()
+    : "";
+
   return {
     title: sanitizeString(obj.title, 100, "Super Bowl Squares Pool"),
     topTeam: sanitizeString(obj.topTeam, 60, "Buffalo Bills"),
@@ -103,7 +107,7 @@ export function validateAndSanitizeBoard(raw: unknown): SquaresBoardState {
     q2Score: parseScore(obj.q2Score),
     q3Score: parseScore(obj.q3Score),
     finalScore: parseScore(obj.finalScore),
-    venmoHandle: obj.venmoHandle ? sanitizeString(obj.venmoHandle, 30).replace(/^@+/, "").trim() : undefined,
+    ...(cleanVenmo ? { venmoHandle: cleanVenmo } : {}),
     maxSquaresPerUser: sanitizeNumber(obj.maxSquaresPerUser, 0, 100, 0),
   };
 }

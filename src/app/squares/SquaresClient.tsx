@@ -1043,10 +1043,13 @@ function SquaresPoolApp() {
             showToast("Viewing as spectator (read-only). Changes are not saved to commissioner board.");
           } else {
             setSyncStatus("local");
+            const errJson = await res.json().catch(() => ({}));
+            showToast(errJson.error || "Failed to save board online. Please try again.");
           }
         } catch (e) {
           console.error("Online sync error:", e);
           setSyncStatus("local");
+          showToast("Network error saving board online.");
         }
       };
 
