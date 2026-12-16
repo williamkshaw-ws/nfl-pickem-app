@@ -309,6 +309,7 @@ export async function processKickoffReminders({
   // 3. Send emails
   const results: ReminderResult["recipients"] = [];
   let sentCount = 0;
+  let sendsAttempted = 0;
 
   let baseUrl = "https://pocketpicks.app";
   if (process.env.NEXT_PUBLIC_APP_URL && !process.env.NEXT_PUBLIC_APP_URL.includes("localhost")) {
@@ -319,9 +320,26 @@ export async function processKickoffReminders({
     const logDocId = `${recipient.userId}_week_${activeWeek}`;
     const logRef = db.collection("reminderLogs").doc(logDocId);
 
+    if (dryRun) {
+      const logSnap = force ? null : await logRef.get();
+      results.push({
+        userId: recipient.userId,
+        email: recipient.email,
+        name: recipient.name,
+        missingLeagues: recipient.missingLeagues.map((l) => l.leagueName),
+        status: logSnap?.exists ? "skipped_already_sent" : "dry_run",
+      });
+      continue;
+    }
+
+    // Claim this user's reminder for the week before sending. create() fails if the log already
+    // exists, so two overlapping runs (Vercel cron + GitHub Actions) can't both send it.
     if (!force) {
-      const logSnap = await logRef.get();
-      if (logSnap.exists) {
+      const claimed = await logRef
+        .create({ userId: recipient.userId, week: activeWeek, status: "sending", claimedAt: new Date().toISOString() })
+        .then(() => true)
+        .catch(() => false);
+      if (!claimed) {
         results.push({
           userId: recipient.userId,
           email: recipient.email,
@@ -332,17 +350,8 @@ export async function processKickoffReminders({
         continue;
       }
     }
-
-    if (dryRun) {
-      results.push({
-        userId: recipient.userId,
-        email: recipient.email,
-        name: recipient.name,
-        missingLeagues: recipient.missingLeagues.map((l) => l.leagueName),
-        status: "dry_run",
-      });
-      continue;
-    }
+    // A failed send releases the claim so the next run can retry it
+    const releaseClaim = () => (force ? Promise.resolve() : logRef.delete().then(() => undefined).catch(() => undefined));
 
     // Compose HTML email
     const firstLeagueId = recipient.missingLeagues[0].leagueId;
@@ -432,6 +441,9 @@ export async function processKickoffReminders({
       </html>
     `;
 
+    // Resend allows about 2 requests per second, so pace the sends
+    if (sendsAttempted++ > 0) await new Promise((resolve) => setTimeout(resolve, 600));
+
     try {
       const emailRes = await getResendClient().emails.send({
         from: "PocketPicks <noreply@pocketpicks.app>",
@@ -442,6 +454,7 @@ export async function processKickoffReminders({
 
       if (emailRes.error) {
         console.error("Resend delivery error for", recipient.email, emailRes.error);
+        await releaseClaim();
         results.push({
           userId: recipient.userId,
           email: recipient.email,
@@ -453,14 +466,17 @@ export async function processKickoffReminders({
       } else {
         sentCount++;
         // Record log to prevent double-sending
-        await logRef.set({
-          userId: recipient.userId,
-          email: recipient.email,
-          week: activeWeek,
-          sentAt: new Date().toISOString(),
-          resendId: emailRes.data?.id || null,
-          missingLeagues: recipient.missingLeagues.map((l) => l.leagueName),
-        });
+        await logRef
+          .set({
+            userId: recipient.userId,
+            email: recipient.email,
+            week: activeWeek,
+            status: "sent",
+            sentAt: new Date().toISOString(),
+            resendId: emailRes.data?.id || null,
+            missingLeagues: recipient.missingLeagues.map((l) => l.leagueName),
+          })
+          .catch((logErr) => console.warn("Reminder sent but log update failed:", logErr));
 
         results.push({
           userId: recipient.userId,
@@ -474,6 +490,7 @@ export async function processKickoffReminders({
     } catch (caught) {
       const err = caught as AppError;
       console.error("Resend exception for", recipient.email, err);
+      await releaseClaim();
       results.push({
         userId: recipient.userId,
         email: recipient.email,

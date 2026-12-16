@@ -1,0 +1,42 @@
+# Runs the weekly kickoff-reminder check every 10 minutes. The endpoint sends each player's
+# reminder on the first run within 2 hours of the week's first kickoff and does nothing otherwise.
+# Vercel's Hobby plan only allows once-a-day cron jobs, so this keeps the timing close to 2 hours.
+#
+# Setup (repo Settings > Secrets and variables > Actions):
+#   secret   CRON_SECRET  same value as the CRON_SECRET env var in Vercel (24+ characters)
+#   variable APP_URL      optional, defaults to https://nfl-pickem-app-gold.vercel.app
+name: Kickoff reminders
+
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: kickoff-reminders
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Run reminder check
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL || 'https://nfl-pickem-app-gold.vercel.app' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not set for this repository; skipping."
+            exit 0
+          fi
+          # The response lists recipients' emails and this repo's logs are public,
+          # so print only the summary.
+          status=$(curl --silent --show-error --max-time 300 -o response.json -w "%{http_code}" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${APP_URL%/}/api/cron/reminders?slot=gha")
+          jq -c '{activeWeek, kickoffDate, remindersSent, skippedReason, errors: ([.recipients[]? | select(.status == "error")] | length), error}' response.json || true
+          rm -f response.json
+          [ "$status" = "200" ] || { echo "Reminder check returned HTTP $status"; exit 1; }
