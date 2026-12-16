@@ -345,10 +345,16 @@ export async function loadBracketPoolPayload(
   const hasFullSeeds = (s?: PlayoffSeeds | null): s is PlayoffSeeds =>
     s?.afc?.length === 7 && s?.nfc?.length === 7;
 
-  // Seeds frozen when the real tournament locked. Seeds saved by a commissioner simulation, or the
-  // hard-coded placeholder seeds used when ESPN standings were unreachable, are never trusted here.
+  // Simulation has been removed. A pool still carrying old simulated state is treated as never
+  // simulated: its fake results, lock and seeds are discarded and replaced with real ESPN data.
+  const hasLegacySimulation = Boolean(poolData.isSimulated);
+  const storedRealResults: SimulationResults = hasLegacySimulation ? {} : storedResults;
+  const poolRealLocked = Boolean(poolData.isLocked) && !hasLegacySimulation;
+
+  // Seeds frozen when the real tournament locked. The hard-coded placeholder seeds used when
+  // ESPN standings were unreachable are never trusted here.
   const frozenRealSeeds =
-    poolData.isLocked && !poolData.isSimulated && hasFullSeeds(poolData.seeds) && poolData.seeds.source !== "fallback"
+    poolRealLocked && hasFullSeeds(poolData.seeds) && poolData.seeds.source !== "fallback"
       ? poolData.seeds
       : null;
   const seedsToEvaluate: PlayoffSeeds = frozenRealSeeds ?? liveSeeds;
@@ -357,36 +363,21 @@ export async function loadBracketPoolPayload(
   const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
   const lockTimePassed = Date.now() >= new Date(lockTime).getTime();
 
-  // If the commissioner left a pre-lock simulation active past actual kickoff, transition cleanly back to real ESPN scores
-  const effectiveIsSimulated = Boolean(
-    poolData.isSimulated && !livePlayoff.anyGameStarted && !lockTimePassed
-  );
-
-  // A simulation that expired at kickoff leaves only fake results behind: start from real ESPN results only
-  const realBaseResults: SimulationResults = poolData.isSimulated ? {} : storedResults;
-  const activeResults: SimulationResults = effectiveIsSimulated
-    ? storedResults
-    : { ...realBaseResults, ...livePlayoff.results };
+  const activeResults: SimulationResults = { ...storedRealResults, ...livePlayoff.results };
 
   const resultsChanged =
-    !effectiveIsSimulated &&
-    (Boolean(poolData.isSimulated) || JSON.stringify(activeResults) !== JSON.stringify(storedResults));
+    hasLegacySimulation || JSON.stringify(activeResults) !== JSON.stringify(storedResults);
 
-  const hasNonSimulatedCompleted =
-    !effectiveIsSimulated && Object.values(activeResults).some((r) => r?.isCompleted);
+  const hasCompletedResults = Object.values(activeResults).some((r) => r?.isCompleted);
 
   const realTournamentLocked = Boolean(
-    livePlayoff.anyGameStarted ||
-      lockTimePassed ||
-      hasNonSimulatedCompleted ||
-      (poolData.isLocked && !effectiveIsSimulated)
+    livePlayoff.anyGameStarted || lockTimePassed || hasCompletedResults || poolRealLocked
   );
 
-  const activeSeeds: PlayoffSeeds =
-    effectiveIsSimulated && hasFullSeeds(poolData.seeds) ? poolData.seeds : seedsToEvaluate;
+  const activeSeeds: PlayoffSeeds = seedsToEvaluate;
   const canFreezeSeeds = activeSeeds.source !== "fallback";
 
-  const isAutoLocked = Boolean(effectiveIsSimulated || realTournamentLocked);
+  const isAutoLocked = realTournamentLocked;
 
   const userMap = new Map<string, { name?: string; username?: string; avatarColor?: string }>();
   userDocs.forEach((uDoc) => {
@@ -445,7 +436,7 @@ export async function loadBracketPoolPayload(
   const poolNeedsLockFreeze =
     realTournamentLocked &&
     (!poolData.isLocked ||
-      Boolean(poolData.isSimulated) ||
+      hasLegacySimulation ||
       poolData.lockTime !== lockTime ||
       (canFreezeSeeds && activeSeeds !== frozenRealSeeds));
 
@@ -455,9 +446,14 @@ export async function loadBracketPoolPayload(
     };
     if (resultsChanged) {
       poolUpdate.results = activeResults;
-      if (poolData.isSimulated && !effectiveIsSimulated) {
+      if (hasLegacySimulation) {
         poolUpdate.isSimulated = false;
         poolUpdate.simulatedAt = null;
+        if (!realTournamentLocked) {
+          // The simulation had locked the pool; reopen it until the real kickoff
+          poolUpdate.isLocked = false;
+          poolUpdate.seeds = null;
+        }
       }
     }
     if (realTournamentLocked) {
@@ -475,19 +471,17 @@ export async function loadBracketPoolPayload(
       db.collection("bracket_pools").doc(poolId).set(poolUpdate, { merge: true }).catch(() => null),
     ];
 
-    if (!effectiveIsSimulated) {
-      const scoreByUid = new Map(fullLeaderboard.map((e) => [e.userId, e.score]));
-      membersSnap.forEach((doc) => {
-        const d = doc.data();
-        const uid = d.userId || doc.id;
-        const freshScore = scoreByUid.get(uid);
-        if (freshScore !== undefined && freshScore !== docBestScore.get(doc.id)) {
-          syncWrites.push(
-            doc.ref.update({ score: freshScore }).catch(() => null)
-          );
-        }
-      });
-    }
+    const scoreByUid = new Map(fullLeaderboard.map((e) => [e.userId, e.score]));
+    membersSnap.forEach((doc) => {
+      const d = doc.data();
+      const uid = d.userId || doc.id;
+      const freshScore = scoreByUid.get(uid);
+      if (freshScore !== undefined && freshScore !== docBestScore.get(doc.id)) {
+        syncWrites.push(
+          doc.ref.update({ score: freshScore }).catch(() => null)
+        );
+      }
+    });
 
     await Promise.all(syncWrites);
   }
@@ -527,8 +521,6 @@ export async function loadBracketPoolPayload(
       isLocked: isAutoLocked,
       lockTime,
       results: activeResults,
-      isSimulated: effectiveIsSimulated,
-      simulatedAt: effectiveIsSimulated ? poolData.simulatedAt || null : null,
       roundPoints,
       seeds: activeSeeds,
     },

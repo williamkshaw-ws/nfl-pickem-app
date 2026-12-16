@@ -162,7 +162,8 @@ export async function POST(
       };
       await poolRef.set({ roundPoints: newRoundPoints, updatedAt: new Date().toISOString() }, { merge: true });
 
-      const results = poolData.results || {};
+      // Pools with leftover simulated results (simulation was removed) score against real results only
+      const results = poolData.isSimulated ? {} : poolData.results || {};
 
       // Recalculate scores for all memberships in batch
       const membersSnap = await db
@@ -233,19 +234,19 @@ export async function POST(
       const rankedLeaderboard = rankBracketParticipants(rawParticipants, results, newRoundPoints);
 
       const seedsToEval =
-        (poolData.isLocked || poolData.isSimulated) &&
+        poolData.isLocked &&
+        !poolData.isSimulated &&
         poolData.seeds?.afc?.length === 7 &&
         poolData.seeds?.nfc?.length === 7
           ? poolData.seeds
           : await fetchLivePlayoffSeeds();
       const livePlayoff = await fetchLivePlayoffResults(seedsToEval);
       const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
-      const hasNonSimulatedCompleted =
-        !poolData.isSimulated && Object.values(results).some((r: any) => r?.isCompleted);
+      const hasCompletedResults = Object.values(results).some((r) => r?.isCompleted);
       const realTournamentLocked = Boolean(
         livePlayoff.anyGameStarted ||
           Date.now() >= new Date(lockTime).getTime() ||
-          hasNonSimulatedCompleted ||
+          hasCompletedResults ||
           (poolData.isLocked && !poolData.isSimulated)
       );
 
@@ -283,24 +284,25 @@ export async function POST(
     }
 
     const seedsToEval =
-      (poolData.isLocked || poolData.isSimulated) &&
+      poolData.isLocked &&
+      !poolData.isSimulated &&
       poolData.seeds?.afc?.length === 7 &&
       poolData.seeds?.nfc?.length === 7
         ? poolData.seeds
         : await fetchLivePlayoffSeeds();
     const livePlayoff = await fetchLivePlayoffResults(seedsToEval);
-    const results = poolData.results || {};
+    // Pools with leftover simulated results (simulation was removed) score against real results only
+    const results = poolData.isSimulated ? {} : poolData.results || {};
     const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
     const hasCompletedLive = Object.values(livePlayoff.results).some((r) => r?.isCompleted);
 
     // Automatic lock check: locks when first game begins, any game is completed, or pool is locked
     const isAutoLocked = Boolean(
-      poolData.isSimulated ||
       livePlayoff.anyGameStarted ||
       hasCompletedLive ||
-      (results && Object.values(results).some((r: any) => r?.isCompleted)) ||
+      Object.values(results).some((r) => r?.isCompleted) ||
       (Date.now() >= new Date(lockTime).getTime()) ||
-      poolData.isLocked
+      (poolData.isLocked && !poolData.isSimulated)
     );
 
     if (isAutoLocked) {

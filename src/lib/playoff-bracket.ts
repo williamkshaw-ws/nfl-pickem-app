@@ -502,7 +502,7 @@ export function resolveBracketMatchups(
 }
 
 /**
- * Extracts all completed game winners from simulation/game results.
+ * Extracts all completed game winners from game results.
  */
 export function extractActualWinners(results: SimulationResults): BracketPicks {
   const actual: BracketPicks = {};
@@ -512,107 +512,6 @@ export function extractActualWinners(results: SimulationResults): BracketPicks {
     }
   }
   return actual;
-}
-
-/**
- * Generates realistic NFL game scores.
- */
-function generateRealisticScores(): { homeScore: number; awayScore: number } {
-  const commonScores = [
-    [24, 21], [27, 24], [31, 28], [24, 17], [28, 24],
-    [30, 27], [20, 17], [23, 20], [34, 27], [31, 20],
-    [38, 35], [26, 23], [24, 20], [27, 20], [35, 31],
-  ];
-  const pair = commonScores[Math.floor(Math.random() * commonScores.length)];
-  const isHomeWinner = Math.random() >= 0.35; // Slight home field edge in playoffs
-  return isHomeWinner
-    ? { homeScore: pair[0], awayScore: pair[1] }
-    : { homeScore: pair[1], awayScore: pair[0] };
-}
-
-/**
- * Simulates the complete 13-game NFL postseason with realistic reseeding and outcomes.
- */
-export function simulatePlayoffOutcomes(seeds?: PlayoffSeeds | null): SimulationResults {
-  const results: SimulationResults = {};
-  const picksProgression: BracketPicks = {};
-
-  // 1. Simulate Wild Card
-  const wcGameIds: BracketGameId[] = [
-    "afc_wc_1", "afc_wc_2", "afc_wc_3",
-    "nfc_wc_1", "nfc_wc_2", "nfc_wc_3",
-  ];
-
-  const initialMatchups = resolveBracketMatchups({}, seeds);
-
-  for (const gid of wcGameIds) {
-    const slot = initialMatchups[gid];
-    const { homeScore, awayScore } = generateRealisticScores();
-    const winner = homeScore > awayScore ? slot.homeTeam!.abbr : slot.awayTeam!.abbr;
-    results[gid] = {
-      winner,
-      homeTeam: slot.homeTeam!.abbr,
-      awayTeam: slot.awayTeam!.abbr,
-      homeScore,
-      awayScore,
-      isCompleted: true,
-    };
-    picksProgression[gid] = winner;
-  }
-
-  // 2. Simulate Divisional (reseeding happens dynamically based on WC winners)
-  const divMatchups = resolveBracketMatchups(picksProgression, seeds);
-  const divGameIds: BracketGameId[] = ["afc_div_1", "afc_div_2", "nfc_div_1", "nfc_div_2"];
-
-  for (const gid of divGameIds) {
-    const slot = divMatchups[gid];
-    const { homeScore, awayScore } = generateRealisticScores();
-    const winner = homeScore > awayScore ? slot.homeTeam!.abbr : slot.awayTeam!.abbr;
-    results[gid] = {
-      winner,
-      homeTeam: slot.homeTeam!.abbr,
-      awayTeam: slot.awayTeam!.abbr,
-      homeScore,
-      awayScore,
-      isCompleted: true,
-    };
-    picksProgression[gid] = winner;
-  }
-
-  // 3. Simulate Conference Championships
-  const confMatchups = resolveBracketMatchups(picksProgression, seeds);
-  const confGameIds: BracketGameId[] = ["afc_champ", "nfc_champ"];
-
-  for (const gid of confGameIds) {
-    const slot = confMatchups[gid];
-    const { homeScore, awayScore } = generateRealisticScores();
-    const winner = homeScore > awayScore ? slot.homeTeam!.abbr : slot.awayTeam!.abbr;
-    results[gid] = {
-      winner,
-      homeTeam: slot.homeTeam!.abbr,
-      awayTeam: slot.awayTeam!.abbr,
-      homeScore,
-      awayScore,
-      isCompleted: true,
-    };
-    picksProgression[gid] = winner;
-  }
-
-  // 4. Simulate Super Bowl
-  const sbMatchups = resolveBracketMatchups(picksProgression, seeds);
-  const sbSlot = sbMatchups.super_bowl;
-  const { homeScore, awayScore } = generateRealisticScores();
-  const sbWinner = homeScore > awayScore ? sbSlot.homeTeam!.abbr : sbSlot.awayTeam!.abbr;
-  results.super_bowl = {
-    winner: sbWinner,
-    homeTeam: sbSlot.homeTeam!.abbr,
-    awayTeam: sbSlot.awayTeam!.abbr,
-    homeScore,
-    awayScore,
-    isCompleted: true,
-  };
-
-  return results;
 }
 
 /**
@@ -1093,8 +992,9 @@ export interface BracketPool {
   isLocked: boolean;
   lockTime: string;
   results: SimulationResults;
-  isSimulated: boolean;
-  simulatedAt: string | null;
+  /** Legacy: set by the removed commissioner simulation. Cleared on the next load. */
+  isSimulated?: boolean;
+  simulatedAt?: string | null;
   roundPoints?: BracketRoundPoints;
   seeds?: PlayoffSeeds | null;
   createdAt: string;

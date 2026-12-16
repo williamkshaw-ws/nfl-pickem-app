@@ -162,8 +162,6 @@ export async function POST(request: Request) {
       isLocked: false,
       lockTime: DEFAULT_LOCK_TIME,
       results: {},
-      isSimulated: false,
-      simulatedAt: null,
       roundPoints: DEFAULT_ROUND_POINTS,
       createdAt: now,
       updatedAt: now,

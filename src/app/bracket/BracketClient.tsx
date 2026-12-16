@@ -7,7 +7,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   Trophy,
   RotateCcw,
-  Sparkles,
   CheckCircle2,
   XCircle,
   LogIn,
@@ -302,7 +301,7 @@ function BracketApp() {
     }
   }, [isAnyModalOpen]);
 
-  // Bracket Picks and Simulation state
+  // Bracket Picks and results state
   const [picks, setPicks] = useState<BracketPicks>({});
   const [tiebreaker, setTiebreaker] = useState<TiebreakerPrediction>({
     homeScore: 0,
@@ -320,11 +319,9 @@ function BracketApp() {
     source: "fallback",
   });
   const seededTeamMap = useMemo(() => buildTeamMapFromSeeds(seeds), [seeds]);
-  const [isSimulated, setIsSimulated] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [leaderboard, setLeaderboard] = useState<BracketParticipant[]>([]);
   const [savingPicks, setSavingPicks] = useState(false);
-  const [simulating, setSimulating] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -372,7 +369,6 @@ function BracketApp() {
             if (data.seeds || data.pool.seeds) {
               setSeeds(data.seeds || data.pool.seeds);
             }
-            setIsSimulated(!!data.pool.isSimulated);
             setIsLocked(!!data.pool.isLocked);
             setLeaderboard(data.leaderboard || []);
             setIsOwner(!!data.isOwner);
@@ -446,9 +442,9 @@ function BracketApp() {
     };
   }, [authLoading, user, poolId, getAuthToken, router, showToast]);
 
-  // Background poll every 60s during live postseason games (only when visible & non-simulated)
+  // Background poll every 60s during live postseason games (only when visible)
   useEffect(() => {
-    if (!poolId || !isLocked || isSimulated) return;
+    if (!poolId || !isLocked) return;
     let cancelled = false;
 
     const pollLiveScores = async () => {
@@ -472,7 +468,6 @@ function BracketApp() {
         if (data.seeds || data.pool.seeds) {
           setSeeds(data.seeds || data.pool.seeds);
         }
-        setIsSimulated(!!data.pool.isSimulated);
         setIsLocked(!!data.pool.isLocked);
         if (data.leaderboard) {
           setLeaderboard(data.leaderboard);
@@ -487,7 +482,7 @@ function BracketApp() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [poolId, isLocked, isSimulated, getAuthToken]);
+  }, [poolId, isLocked, getAuthToken]);
 
   // Clean up debounce timer on unmount
   useEffect(() => {
@@ -547,7 +542,7 @@ function BracketApp() {
   // Lock the bracket on screen at kickoff, even if the page was opened before the lock time.
   // Once locked, the live poll below refreshes the leaderboard and reveals everyone's picks.
   useEffect(() => {
-    if (isLocked || isSimulated || !poolData?.lockTime) return;
+    if (isLocked || !poolData?.lockTime) return;
     const lockMs = new Date(poolData.lockTime).getTime();
     if (isNaN(lockMs)) return;
     const delay = Math.max(0, lockMs - Date.now());
@@ -555,7 +550,7 @@ function BracketApp() {
     if (delay > 2_000_000_000) return;
     const timer = setTimeout(() => setIsLocked(true), delay);
     return () => clearTimeout(timer);
-  }, [isLocked, isSimulated, poolData?.lockTime]);
+  }, [isLocked, poolData?.lockTime]);
 
   const debouncedSavePicksToBackend = useCallback(
     (newPicks: BracketPicks, newTb: TiebreakerPrediction, delayMs = 600) => {
@@ -675,80 +670,6 @@ function BracketApp() {
 
   const handleTiebreakerBlur = () => {
     // Keep inputs empty if left empty
-  };
-
-  // Simulate outcomes button handler (commissioner only)
-  const handleSimulate = async () => {
-    if (!poolId || !user) {
-      showToast("Please sign in to simulate playoff scores.");
-      return;
-    }
-    try {
-      setSimulating(true);
-      const token = await getAuthToken();
-      const res = await fetch("/api/bracket/simulate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ poolId, action: "simulate" }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setResults(data.results || {});
-        if (data.seeds) setSeeds(data.seeds);
-        setIsSimulated(true);
-        setIsLocked(true);
-        setLeaderboard(data.leaderboard || []);
-        showToast("⚡ Playoff scores simulated & bracket locked!");
-      } else {
-        const data = await res.json().catch(() => ({}));
-        showToast(data.error || "Simulation failed. Please try again.");
-      }
-    } catch (err) {
-      console.error("Simulation failed:", err);
-      showToast("Simulation failed. Please try again.");
-    } finally {
-      setSimulating(false);
-    }
-  };
-
-  // Reset simulation handler (commissioner only)
-  const handleResetSimulation = async () => {
-    if (!poolId || !user) {
-      showToast("Please sign in to reset tournament scores.");
-      return;
-    }
-    try {
-      setSimulating(true);
-      const token = await getAuthToken();
-      const res = await fetch("/api/bracket/simulate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ poolId, action: "reset" }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setResults(data.results || {});
-        if (data.seeds) setSeeds(data.seeds);
-        setIsSimulated(false);
-        setIsLocked(false);
-        setLeaderboard(data.leaderboard || []);
-        showToast("Scores reset to unplayed state.");
-      } else {
-        const data = await res.json().catch(() => ({}));
-        showToast(data.error || "Reset failed. Please try again.");
-      }
-    } catch (err) {
-      console.error("Reset failed:", err);
-      showToast("Reset failed. Please try again.");
-    } finally {
-      setSimulating(false);
-    }
   };
 
   // Save custom round point values handler (commissioner only)
@@ -969,8 +890,8 @@ function BracketApp() {
   const userProjectedMatchups = useMemo(() => resolveBracketMatchups(picks, seeds), [picks, seeds]);
 
   const hasCompletedResults = useMemo(
-    () => isSimulated || Object.values(results).some((r) => Boolean(r?.isCompleted)),
-    [isSimulated, results]
+    () => Object.values(results).some((r) => Boolean(r?.isCompleted)),
+    [results]
   );
   const hasHiddenEntries = useMemo(
     () => leaderboard.some((entry) => Boolean(entry.picksHidden)),
@@ -1348,37 +1269,8 @@ function BracketApp() {
             ) : null}
           </div>
 
-          {/* Right: Simulation Controls & Brackets Dropdown & Theme & User Info */}
+          {/* Right: Brackets Dropdown & Theme & User Info */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Simulation controls (commissioner only, hidden once tournament locks) */}
-            {user && isOwner && poolData && (isSimulated || (!isLocked && !hasCompletedResults)) && (
-              <>
-                {isSimulated ? (
-                  <button
-                    type="button"
-                    onClick={handleResetSimulation}
-                    disabled={simulating}
-                    className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
-                    title="Reset simulation to unplayed state"
-                  >
-                    <RotateCcw className={`w-3.5 h-3.5 ${simulating ? "animate-spin" : ""}`} />
-                    <span className="hidden sm:inline">Reset Scores</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSimulate}
-                    disabled={simulating}
-                    className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-xs transition-colors cursor-pointer shrink-0"
-                    title="Generate realistic playoff outcomes to test scoring"
-                  >
-                    <Sparkles className={`w-3.5 h-3.5 ${simulating ? "animate-spin" : ""}`} />
-                    <span className="hidden sm:inline">Simulate Scores</span>
-                  </button>
-                )}
-              </>
-            )}
-
             {/* Reset to Default Button in top navbar */}
             <button
               type="button"

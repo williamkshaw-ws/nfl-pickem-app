@@ -242,7 +242,8 @@ function poolDb(poolExtra: DocData = {}) {
 
 let clock = new Date("2027-01-10T12:00:00Z").getTime();
 const at = (iso: string) => {
-  // Always move forward > 5 minutes so the module-level ESPN caches expire between steps
+  // Time only moves forward (tests run in calendar order), > 5 minutes per step so the
+  // module-level ESPN caches expire between steps
   clock = Math.max(new Date(iso).getTime(), clock + 10 * 60_000);
   vi.setSystemTime(clock);
 };
@@ -262,6 +263,32 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("playoff bracket walkthrough", () => {
+  // Simulation was removed; a pool the owner simulated while testing must come back clean
+  const legacySimulatedPool = async () => {
+    const { AFC_SEEDS, NFC_SEEDS } = await import("@/lib/playoff-bracket");
+    const fakeFinal = { winner: "SF", homeTeam: "SF", awayTeam: "BUF", homeScore: 30, awayScore: 10, isCompleted: true };
+    return poolDb({
+      isSimulated: true,
+      isLocked: true,
+      simulatedAt: "2027-01-05T00:00:00Z",
+      seeds: { afc: AFC_SEEDS, nfc: NFC_SEEDS, source: "fallback" },
+      results: { super_bowl: fakeFinal, afc_champ: { ...fakeFinal, winner: "BUF", homeTeam: "BUF", awayTeam: "KC" } },
+    });
+  };
+
+  it("reopens a pool left in the old simulated state before kickoff and clears the fake results", async () => {
+    at("2027-01-12T15:00:00Z");
+    espn.weeks = { 1: wcSchedule("pre") };
+    const cols = await legacySimulatedPool();
+    cols.bracket_memberships.alice_P1.score = 9;
+    const payload = await loadBracketPoolPayload(fakeDb(cols), "P1", { uid: "alice" });
+    expect(payload!.pool.isLocked).toBe(false);
+    expect(payload!.pool.results).toEqual({});
+    expect(cols.bracket_pools.P1).toMatchObject({ isSimulated: false, isLocked: false, seeds: null, results: {} });
+    expect(cols.bracket_memberships.alice_P1.score).toBe(0);
+    expect(payload!.leaderboard.find((e) => e.userId === "bob")!.picksHidden).toBe(true);
+  });
+
   it("before Wild Card kickoff: open, lock time from ESPN, other players' picks hidden", async () => {
     at("2027-01-16T20:00:00Z");
     espn.weeks = { 1: wcSchedule("pre") };
@@ -298,22 +325,14 @@ describe("playoff bracket walkthrough", () => {
     expect(frozen?.source).not.toBe("fallback");
   });
 
-  it("drops a commissioner simulation left on past kickoff instead of mixing fake results into the real bracket", async () => {
+  it("drops leftover simulated results at kickoff and freezes the real seeds", async () => {
     at("2027-01-17T02:00:00Z");
     espn.weeks = { 1: wcSchedule("first-live") };
-    const fakeFinal = { winner: "SF", homeTeam: "SF", awayTeam: "BUF", homeScore: 30, awayScore: 10, isCompleted: true };
-    const cols = poolDb({
-      isSimulated: true,
-      isLocked: true,
-      simulatedAt: "2027-01-05T00:00:00Z",
-      results: { super_bowl: fakeFinal, afc_champ: { ...fakeFinal, winner: "BUF", homeTeam: "BUF", awayTeam: "KC" } },
-    });
-    const { AFC_SEEDS, NFC_SEEDS } = await import("@/lib/playoff-bracket");
-    // Seeds saved when the commissioner simulated, before ESPN seeds were final
-    cols.bracket_pools.P1.seeds = { afc: AFC_SEEDS, nfc: NFC_SEEDS, source: "fallback" };
+    const cols = await legacySimulatedPool();
     const payload = await loadBracketPoolPayload(fakeDb(cols), "P1", { uid: "alice" });
-    expect(payload!.pool.isSimulated).toBe(false);
+    expect(payload!.pool.isLocked).toBe(true);
     expect(Object.values(payload!.pool.results).filter((r) => r?.isCompleted)).toHaveLength(0);
+    expect(cols.bracket_pools.P1.isSimulated).toBe(false);
     expect(cols.bracket_pools.P1.seeds.afc.map((t: PlayoffTeam) => t.abbr)).toEqual(LIVE_AFC);
   });
 
