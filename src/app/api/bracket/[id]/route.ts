@@ -14,8 +14,21 @@ import {
   DEFAULT_ROUND_POINTS,
   GAME_ROUNDS,
   TEAM_BY_ABBR,
+  sanitizeBracketLeaderboardForCaller,
 } from "@/lib/playoff-bracket";
-import { loadBracketPoolPayload, DEFAULT_BRACKET_LOCK_TIME, resolveBracketLockTime } from "@/lib/bracket-server";
+import {
+  loadBracketPoolPayload,
+  DEFAULT_BRACKET_LOCK_TIME,
+  resolveBracketLockTime,
+  fetchLivePlayoffSeeds,
+  fetchLivePlayoffResults,
+} from "@/lib/bracket-server";
+
+export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate",
+};
 
 const DEFAULT_LOCK_TIME = DEFAULT_BRACKET_LOCK_TIME;
 
@@ -46,10 +59,13 @@ export async function GET(
       return NextResponse.json({ error: "Bracket pool not found" }, { status: 404 });
     }
 
-    return NextResponse.json({
-      success: true,
-      ...payload,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        ...payload,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err: unknown) {
     if (err instanceof HttpError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -216,10 +232,31 @@ export async function POST(
       const rawParticipants = Array.from(participantMap.values());
       const rankedLeaderboard = rankBracketParticipants(rawParticipants, results, newRoundPoints);
 
+      const seedsToEval =
+        (poolData.isLocked || poolData.isSimulated) &&
+        poolData.seeds?.afc?.length === 7 &&
+        poolData.seeds?.nfc?.length === 7
+          ? poolData.seeds
+          : await fetchLivePlayoffSeeds();
+      const livePlayoff = await fetchLivePlayoffResults(seedsToEval);
+      const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
+      const hasNonSimulatedCompleted =
+        !poolData.isSimulated && Object.values(results).some((r: any) => r?.isCompleted);
+      const realTournamentLocked = Boolean(
+        livePlayoff.anyGameStarted ||
+          Date.now() >= new Date(lockTime).getTime() ||
+          hasNonSimulatedCompleted ||
+          (poolData.isLocked && !poolData.isSimulated)
+      );
+
       return NextResponse.json({
         success: true,
         roundPoints: newRoundPoints,
-        leaderboard: rankedLeaderboard,
+        leaderboard: sanitizeBracketLeaderboardForCaller(
+          rankedLeaderboard,
+          realTournamentLocked,
+          caller.uid
+        ),
       });
     }
 
@@ -245,14 +282,24 @@ export async function POST(
       }
     }
 
+    const seedsToEval =
+      (poolData.isLocked || poolData.isSimulated) &&
+      poolData.seeds?.afc?.length === 7 &&
+      poolData.seeds?.nfc?.length === 7
+        ? poolData.seeds
+        : await fetchLivePlayoffSeeds();
+    const livePlayoff = await fetchLivePlayoffResults(seedsToEval);
     const results = poolData.results || {};
-    const lockTime = resolveBracketLockTime(poolData.lockTime);
+    const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
+    const hasCompletedLive = Object.values(livePlayoff.results).some((r) => r?.isCompleted);
 
     // Automatic lock check: locks when first game begins, any game is completed, or pool is locked
     const isAutoLocked = Boolean(
       poolData.isSimulated ||
+      livePlayoff.anyGameStarted ||
+      hasCompletedLive ||
       (results && Object.values(results).some((r: any) => r?.isCompleted)) ||
-      (new Date() >= new Date(lockTime)) ||
+      (Date.now() >= new Date(lockTime).getTime()) ||
       poolData.isLocked
     );
 
@@ -386,7 +433,7 @@ export async function POST(
         superBowlWinner: safePicks.super_bowl || "",
         updatedAt: now,
       },
-      leaderboard: rankedLeaderboard,
+      leaderboard: sanitizeBracketLeaderboardForCaller(rankedLeaderboard, false, caller.uid),
     });
   } catch (err: unknown) {
     if (err instanceof HttpError) {

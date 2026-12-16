@@ -195,6 +195,9 @@ export interface BracketParticipant {
   tiebreakerStats?: TiebreakerStats;
   tiebreakerExplanation?: string;
   isSample?: boolean;
+  picksCount?: number;
+  hasTiebreaker?: boolean;
+  picksHidden?: boolean;
 }
 
 export const AFC_SEEDS: PlayoffTeam[] = [
@@ -832,6 +835,48 @@ export function rankBracketParticipants(
   }
 
   return scored;
+}
+
+/**
+ * Redact other participants' picks, Super Bowl winner, and tiebreakers before the tournament locks.
+ * Preserves rank, score, and submission status (`picksCount`, `hasTiebreaker`) so the leaderboard remains informative.
+ */
+export function sanitizeBracketLeaderboardForCaller(
+  leaderboard: BracketParticipant[],
+  revealAllPicks: boolean,
+  callerUid?: string | null
+): BracketParticipant[] {
+  return leaderboard.map((entry) => {
+    const picksCount = entry.picksCount ?? Object.keys(entry.picks || {}).length;
+    const hasTiebreaker =
+      entry.hasTiebreaker ??
+      Boolean(
+        entry.tiebreaker &&
+          entry.tiebreaker.homeScore !== undefined &&
+          entry.tiebreaker.awayScore !== undefined
+      );
+
+    if (revealAllPicks || (callerUid && entry.userId === callerUid)) {
+      return {
+        ...entry,
+        picksCount,
+        hasTiebreaker,
+        picksHidden: false,
+      };
+    }
+
+    return {
+      ...entry,
+      picks: {},
+      superBowlWinner: undefined,
+      tiebreaker: undefined,
+      tiebreakerStats: undefined,
+      tiebreakerExplanation: undefined,
+      picksCount,
+      hasTiebreaker,
+      picksHidden: true,
+    };
+  });
 }
 
 /**

@@ -10,6 +10,12 @@ import {
 } from "@/lib/playoff-bracket";
 import { loadBracketPoolPayload, DEFAULT_BRACKET_LOCK_TIME } from "@/lib/bracket-server";
 
+export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate",
+};
+
 const DEFAULT_LOCK_TIME = DEFAULT_BRACKET_LOCK_TIME;
 
 export async function GET(request: Request) {
@@ -59,11 +65,14 @@ export async function GET(request: Request) {
         });
       }
 
-      return NextResponse.json({
-        success: true,
-        ...payload,
-        userPools,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          ...payload,
+          userPools,
+        },
+        { headers: NO_STORE_HEADERS }
+      );
     }
 
     // 2. No specific pool requested -> return user's pools list
@@ -85,11 +94,14 @@ export async function GET(request: Request) {
       });
     }
 
-    return NextResponse.json({
-      success: true,
-      userPools,
-      defaultPoolId: userPools.length > 0 ? userPools[0].id : null,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        userPools,
+        defaultPoolId: userPools.length > 0 ? userPools[0].id : null,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err: unknown) {
     if (err instanceof HttpError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

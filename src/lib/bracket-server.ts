@@ -1,7 +1,13 @@
 import {
   rankBracketParticipants,
+  sanitizeBracketLeaderboardForCaller,
+  calculateBracketScore,
+  resolveBracketMatchups,
+  extractActualWinners,
   BracketParticipant,
   BracketPool,
+  BracketGameId,
+  SimulationResults,
   DEFAULT_ROUND_POINTS,
   PlayoffSeeds,
   PlayoffTeam,
@@ -11,7 +17,18 @@ import {
 } from "@/lib/playoff-bracket";
 import { resolveTeamAbbr } from "@/lib/nfl-teams";
 
-export const DEFAULT_BRACKET_LOCK_TIME = "2027-01-09T21:30:00.000Z";
+// First NFL 2026-27 Wild Card weekend game (Sat Jan 16, 2027 4:30 PM EST)
+export const DEFAULT_BRACKET_LOCK_TIME = "2027-01-16T21:30:00.000Z";
+const MIN_VALID_PLAYOFF_LOCK_MS = new Date("2027-01-14T00:00:00.000Z").getTime();
+
+export interface LivePlayoffSnapshot {
+  results: SimulationResults;
+  firstKickoffIso: string | null;
+  anyGameStarted: boolean;
+}
+
+const LIVE_RESULTS_TTL_MS = 60_000;
+const cachedLiveResults = new Map<string, { data: LivePlayoffSnapshot; expiresAt: number }>();
 
 let cachedLiveSeeds: { seeds: PlayoffSeeds; expiresAt: number } | null = null;
 
@@ -105,13 +122,179 @@ export async function fetchLivePlayoffSeeds(): Promise<PlayoffSeeds> {
   };
 }
 
-export function resolveBracketLockTime(storedLockTime?: string): string {
+export function resolveBracketLockTime(
+  storedLockTime?: string,
+  dynamicFirstKickoffIso?: string | null
+): string {
+  if (dynamicFirstKickoffIso) {
+    const dynDate = new Date(dynamicFirstKickoffIso);
+    if (!isNaN(dynDate.getTime()) && dynDate.getTime() >= MIN_VALID_PLAYOFF_LOCK_MS) {
+      return dynDate.toISOString();
+    }
+  }
   if (!storedLockTime) return DEFAULT_BRACKET_LOCK_TIME;
   const d = new Date(storedLockTime);
-  if (isNaN(d.getTime()) || d.getFullYear() < 2027) {
+  if (isNaN(d.getTime()) || d.getTime() < MIN_VALID_PLAYOFF_LOCK_MS) {
     return DEFAULT_BRACKET_LOCK_TIME;
   }
   return storedLockTime;
+}
+
+/**
+ * Fetch real NFL postseason (seasontype=3) schedule and completed game scores from ESPN,
+ * mapping them chronologically onto the 13 bracket slots with reseeding preserved.
+ */
+export async function fetchLivePlayoffResults(
+  seeds: PlayoffSeeds,
+  seasonYear = 2026
+): Promise<LivePlayoffSnapshot> {
+  const cacheKey = `${seasonYear}:${seeds.afc.map((t) => t.abbr).join(",")}:${seeds.nfc.map((t) => t.abbr).join(",")}`;
+  const now = Date.now();
+  const cached = cachedLiveResults.get(cacheKey);
+  if (cached && now < cached.expiresAt) {
+    return cached.data;
+  }
+
+  interface ParsedEspnGame {
+    homeAbbr: string;
+    awayAbbr: string;
+    homeScore: number;
+    awayScore: number;
+    winner: string;
+  }
+
+  const completedByWeek: Record<number, ParsedEspnGame[]> = { 1: [], 2: [], 3: [], 4: [] };
+  let firstKickoffMs: number | null = null;
+  let anyGameStarted = false;
+
+  try {
+    const weeks = [1, 2, 3, 4];
+    const responses = await Promise.all(
+      weeks.map(async (week) => {
+        try {
+          const url = `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=3&week=${week}&dates=${seasonYear}`;
+          const res = await fetch(url, { cache: "no-store" });
+          if (!res.ok) return { week, events: [] };
+          const data = await res.json();
+          return { week, events: Array.isArray(data?.events) ? data.events : [] };
+        } catch {
+          return { week, events: [] };
+        }
+      })
+    );
+
+    for (const { week, events } of responses) {
+      for (const event of events) {
+        const comp = event?.competitions?.[0];
+        const competitors = Array.isArray(comp?.competitors) ? comp.competitors : [];
+        const home = competitors.find((c: { homeAway?: string }) => c.homeAway === "home");
+        const away = competitors.find((c: { homeAway?: string }) => c.homeAway === "away");
+
+        const rawHome = home?.team?.abbreviation;
+        const rawAway = away?.team?.abbreviation;
+        const homeAbbr = rawHome ? resolveTeamAbbr(rawHome) : "";
+        const awayAbbr = rawAway ? resolveTeamAbbr(rawAway) : "";
+
+        const hasValidTeams = Boolean(
+          homeAbbr &&
+          awayAbbr &&
+          homeAbbr !== awayAbbr &&
+          NFL_TEAM_META[homeAbbr] &&
+          NFL_TEAM_META[awayAbbr]
+        );
+        if (!hasValidTeams) {
+          continue;
+        }
+
+        const eventMs = event?.date ? new Date(event.date).getTime() : NaN;
+        if (week === 1 && !isNaN(eventMs)) {
+          if (firstKickoffMs === null || eventMs < firstKickoffMs) {
+            firstKickoffMs = eventMs;
+          }
+        }
+
+        const statusType = comp?.status?.type || event?.status?.type;
+        const state = statusType?.state;
+        const isCompleted = Boolean(statusType?.completed) || state === "post";
+
+        if (state === "in" || isCompleted || (!isNaN(eventMs) && now >= eventMs)) {
+          anyGameStarted = true;
+        }
+
+        if (!isCompleted) {
+          continue;
+        }
+
+        const homeScore = Number(home?.score ?? 0);
+        const awayScore = Number(away?.score ?? 0);
+        let winner = "";
+        if (home?.winner === true) winner = homeAbbr;
+        else if (away?.winner === true) winner = awayAbbr;
+        else if (homeScore > awayScore) winner = homeAbbr;
+        else if (awayScore > homeScore) winner = awayAbbr;
+
+        if (winner) {
+          completedByWeek[week].push({
+            homeAbbr,
+            awayAbbr,
+            homeScore,
+            awayScore,
+            winner,
+          });
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to fetch live ESPN playoff results:", err);
+  }
+
+  const results: SimulationResults = {};
+  const roundWeeks: Array<{ week: number; gameIds: BracketGameId[] }> = [
+    { week: 1, gameIds: ["afc_wc_1", "afc_wc_2", "afc_wc_3", "nfc_wc_1", "nfc_wc_2", "nfc_wc_3"] },
+    { week: 2, gameIds: ["afc_div_1", "afc_div_2", "nfc_div_1", "nfc_div_2"] },
+    { week: 3, gameIds: ["afc_champ", "nfc_champ"] },
+    { week: 4, gameIds: ["super_bowl"] },
+  ];
+
+  for (const { week, gameIds } of roundWeeks) {
+    const weekEvents = completedByWeek[week] || [];
+    if (weekEvents.length === 0) continue;
+
+    const matchups = resolveBracketMatchups(extractActualWinners(results), seeds);
+    for (const gid of gameIds) {
+      const slot = matchups[gid];
+      if (!slot?.homeTeam || !slot?.awayTeam) continue;
+
+      const expectedHome = slot.homeTeam.abbr;
+      const expectedAway = slot.awayTeam.abbr;
+      const matched = weekEvents.find(
+        (ev) =>
+          (ev.homeAbbr === expectedHome && ev.awayAbbr === expectedAway) ||
+          (ev.homeAbbr === expectedAway && ev.awayAbbr === expectedHome)
+      );
+      if (!matched) continue;
+
+      const homeScore = matched.homeAbbr === expectedHome ? matched.homeScore : matched.awayScore;
+      const awayScore = matched.awayAbbr === expectedAway ? matched.awayScore : matched.homeScore;
+
+      results[gid] = {
+        winner: matched.winner,
+        homeTeam: expectedHome,
+        awayTeam: expectedAway,
+        homeScore,
+        awayScore,
+        isCompleted: true,
+      };
+    }
+  }
+
+  const snapshot: LivePlayoffSnapshot = {
+    results,
+    firstKickoffIso: firstKickoffMs !== null ? new Date(firstKickoffMs).toISOString() : null,
+    anyGameStarted,
+  };
+  cachedLiveResults.set(cacheKey, { data: snapshot, expiresAt: now + LIVE_RESULTS_TTL_MS });
+  return snapshot;
 }
 
 export async function loadBracketPoolPayload(
@@ -137,7 +320,7 @@ export async function loadBracketPoolPayload(
 
   const poolData = poolDoc.data() as BracketPool;
   const poolId = poolDoc.id;
-  const results = poolData.results || {};
+  const storedResults = poolData.results || {};
   const isOwner = caller ? caller.uid === poolData.creatorUserId : false;
 
   const membersSnap = await db
@@ -157,6 +340,49 @@ export async function loadBracketPoolPayload(
     fetchLivePlayoffSeeds(),
   ]);
 
+  const seedsToEvaluate: PlayoffSeeds =
+    (poolData.isLocked || poolData.isSimulated) &&
+    poolData.seeds?.afc?.length === 7 &&
+    poolData.seeds?.nfc?.length === 7
+      ? poolData.seeds
+      : liveSeeds;
+
+  const livePlayoff = await fetchLivePlayoffResults(seedsToEvaluate);
+  const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
+  const lockTimePassed = Date.now() >= new Date(lockTime).getTime();
+
+  // If the commissioner left a pre-lock simulation active past actual kickoff, transition cleanly back to real ESPN scores
+  const effectiveIsSimulated = Boolean(
+    poolData.isSimulated && !livePlayoff.anyGameStarted && !lockTimePassed
+  );
+
+  const activeResults: SimulationResults = effectiveIsSimulated
+    ? storedResults
+    : { ...storedResults, ...livePlayoff.results };
+
+  const resultsChanged =
+    !effectiveIsSimulated &&
+    (Boolean(poolData.isSimulated) || JSON.stringify(activeResults) !== JSON.stringify(storedResults));
+
+  const hasNonSimulatedCompleted =
+    !effectiveIsSimulated && Object.values(activeResults).some((r) => r?.isCompleted);
+
+  const realTournamentLocked = Boolean(
+    livePlayoff.anyGameStarted ||
+      lockTimePassed ||
+      hasNonSimulatedCompleted ||
+      (poolData.isLocked && !effectiveIsSimulated)
+  );
+
+  const activeSeeds: PlayoffSeeds =
+    (realTournamentLocked || effectiveIsSimulated) &&
+    poolData.seeds?.afc?.length === 7 &&
+    poolData.seeds?.nfc?.length === 7
+      ? poolData.seeds
+      : liveSeeds;
+
+  const isAutoLocked = Boolean(effectiveIsSimulated || realTournamentLocked);
+
   const userMap = new Map<string, { name?: string; username?: string; avatarColor?: string }>();
   userDocs.forEach((uDoc) => {
     if (uDoc && uDoc.exists) {
@@ -170,7 +396,7 @@ export async function loadBracketPoolPayload(
   });
 
   const participantMap = new Map<string, BracketParticipant>();
-  let currentUserEntry: BracketParticipant | null = null;
+  const docBestScore = new Map<string, number>();
   let userRole: "commissioner" | "member" | "viewer" = "viewer";
 
   membersSnap.forEach((doc) => {
@@ -195,29 +421,76 @@ export async function loadBracketPoolPayload(
     if (!existing || (p.updatedAt && (!existing.updatedAt || p.updatedAt > existing.updatedAt))) {
       participantMap.set(uid, p);
     }
+    docBestScore.set(doc.id, Number(d.score || 0));
 
     if (caller && uid === caller.uid) {
       userRole = d.role === "commissioner" || isOwner ? "commissioner" : "member";
     }
   });
 
-  if (caller) {
-    currentUserEntry = participantMap.get(caller.uid) || null;
-    if (isOwner && userRole === "viewer") {
-      userRole = "commissioner";
-    }
+  if (caller && isOwner && userRole === "viewer") {
+    userRole = "commissioner";
   }
 
   const rawParticipants = Array.from(participantMap.values());
   const roundPoints = poolData.roundPoints || DEFAULT_ROUND_POINTS;
-  const leaderboard = rankBracketParticipants(rawParticipants, results, roundPoints);
+  const fullLeaderboard = rankBracketParticipants(rawParticipants, activeResults, roundPoints);
 
-  const lockTime = resolveBracketLockTime(poolData.lockTime);
-  const isAutoLocked = Boolean(
-    poolData.isSimulated ||
-    (results && Object.values(results).some((r: any) => r?.isCompleted)) ||
-    (new Date() >= new Date(lockTime)) ||
-    poolData.isLocked
+  // Persist frozen lock/seeds and newly synced ESPN postseason scores
+  const poolNeedsLockFreeze =
+    realTournamentLocked &&
+    (!poolData.isLocked ||
+      poolData.lockTime !== lockTime ||
+      poolData.seeds?.afc?.length !== 7 ||
+      poolData.seeds?.nfc?.length !== 7);
+
+  if (resultsChanged || poolNeedsLockFreeze || (poolData.lockTime && poolData.lockTime !== lockTime)) {
+    const poolUpdate: Record<string, unknown> = {
+      updatedAt: new Date().toISOString(),
+    };
+    if (resultsChanged) {
+      poolUpdate.results = activeResults;
+      if (poolData.isSimulated && !effectiveIsSimulated) {
+        poolUpdate.isSimulated = false;
+        poolUpdate.simulatedAt = null;
+      }
+    }
+    if (realTournamentLocked) {
+      poolUpdate.isLocked = true;
+      poolUpdate.seeds = activeSeeds;
+      poolUpdate.lockTime = lockTime;
+    } else if (poolData.lockTime !== lockTime) {
+      poolUpdate.lockTime = lockTime;
+    }
+
+    const syncWrites: Promise<unknown>[] = [
+      db.collection("bracket_pools").doc(poolId).set(poolUpdate, { merge: true }).catch(() => null),
+    ];
+
+    if (!effectiveIsSimulated) {
+      const scoreByUid = new Map(fullLeaderboard.map((e) => [e.userId, e.score]));
+      membersSnap.forEach((doc) => {
+        const d = doc.data();
+        const uid = d.userId || doc.id;
+        const freshScore = scoreByUid.get(uid);
+        if (freshScore !== undefined && freshScore !== docBestScore.get(doc.id)) {
+          syncWrites.push(
+            doc.ref.update({ score: freshScore }).catch(() => null)
+          );
+        }
+      });
+    }
+
+    await Promise.all(syncWrites);
+  }
+
+  const currentUserEntry = caller
+    ? fullLeaderboard.find((e) => e.userId === caller.uid) || null
+    : null;
+  const leaderboard = sanitizeBracketLeaderboardForCaller(
+    fullLeaderboard,
+    realTournamentLocked,
+    caller?.uid
   );
 
   let creatorVenmoHandle = poolData.creatorVenmoHandle || poolData.venmoHandle || "";
@@ -235,11 +508,6 @@ export async function loadBracketPoolPayload(
     }
   }
 
-  const activeSeeds: PlayoffSeeds =
-    isAutoLocked && poolData.seeds?.afc?.length === 7 && poolData.seeds?.nfc?.length === 7
-      ? poolData.seeds
-      : liveSeeds;
-
   return {
     pool: {
       id: poolId,
@@ -250,9 +518,9 @@ export async function loadBracketPoolPayload(
       creatorVenmoHandle: creatorVenmoHandle || undefined,
       isLocked: isAutoLocked,
       lockTime,
-      results,
-      isSimulated: !!poolData.isSimulated,
-      simulatedAt: poolData.simulatedAt || null,
+      results: activeResults,
+      isSimulated: effectiveIsSimulated,
+      simulatedAt: effectiveIsSimulated ? poolData.simulatedAt || null : null,
       roundPoints,
       seeds: activeSeeds,
     },

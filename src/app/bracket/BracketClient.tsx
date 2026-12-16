@@ -356,7 +356,7 @@ function BracketApp() {
         if (token) headers["Authorization"] = `Bearer ${token}`;
 
         const url = poolId ? `/api/bracket?id=${encodeURIComponent(poolId)}` : "/api/bracket";
-        const res = await fetch(url, { headers });
+        const res = await fetch(url, { headers, cache: "no-store" });
         if (!active) return;
 
         if (res.ok) {
@@ -445,6 +445,49 @@ function BracketApp() {
       active = false;
     };
   }, [authLoading, user, poolId, getAuthToken, router, showToast]);
+
+  // Background poll every 60s during live postseason games (only when visible & non-simulated)
+  useEffect(() => {
+    if (!poolId || !isLocked || isSimulated) return;
+    let cancelled = false;
+
+    const pollLiveScores = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      try {
+        const token = await getAuthToken();
+        const headers: Record<string, string> = {};
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+
+        const res = await fetch(`/api/bracket?id=${encodeURIComponent(poolId)}`, {
+          headers,
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+
+        const data = await res.json();
+        if (cancelled || !data?.pool) return;
+
+        setPoolData(data.pool);
+        setResults(data.pool.results || {});
+        if (data.seeds || data.pool.seeds) {
+          setSeeds(data.seeds || data.pool.seeds);
+        }
+        setIsSimulated(!!data.pool.isSimulated);
+        setIsLocked(!!data.pool.isLocked);
+        if (data.leaderboard) {
+          setLeaderboard(data.leaderboard);
+        }
+      } catch {
+        // Silent background refresh
+      }
+    };
+
+    const timer = setInterval(pollLiveScores, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [poolId, isLocked, isSimulated, getAuthToken]);
 
   // Clean up debounce timer on unmount
   useEffect(() => {
@@ -904,7 +947,16 @@ function BracketApp() {
   const actualTournamentMatchups = useMemo(() => resolveBracketMatchups(actualWinners, seeds), [actualWinners, seeds]);
   const userProjectedMatchups = useMemo(() => resolveBracketMatchups(picks, seeds), [picks, seeds]);
 
-  const isDisplayingActual = isSimulated && bracketViewMode === "actual";
+  const hasCompletedResults = useMemo(
+    () => isSimulated || Object.values(results).some((r) => Boolean(r?.isCompleted)),
+    [isSimulated, results]
+  );
+  const hasHiddenEntries = useMemo(
+    () => leaderboard.some((entry) => Boolean(entry.picksHidden)),
+    [leaderboard]
+  );
+
+  const isDisplayingActual = hasCompletedResults && bracketViewMode === "actual";
   const activeMatchups = isDisplayingActual ? actualTournamentMatchups : userProjectedMatchups;
 
   const scoreDetails = useMemo(
@@ -960,7 +1012,7 @@ function BracketApp() {
     const slot = activeMatchups[slotKey];
     const userPickAbbr = picks[slotKey];
     const gameResult = results[slotKey];
-    const isGameDone = isSimulated && gameResult?.isCompleted;
+    const isGameDone = hasCompletedResults && gameResult?.isCompleted;
 
     const roundKey = GAME_ROUNDS[slotKey];
     const roundPts = poolData?.roundPoints?.[roundKey] ?? 1;
@@ -1277,8 +1329,8 @@ function BracketApp() {
 
           {/* Right: Simulation Controls & Brackets Dropdown & Theme & User Info */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Simulation controls (commissioner only) */}
-            {user && isOwner && poolData && (
+            {/* Simulation controls (commissioner only, hidden once tournament locks) */}
+            {user && isOwner && poolData && (isSimulated || (!isLocked && !hasCompletedResults)) && (
               <>
                 {isSimulated ? (
                   <button
@@ -1536,7 +1588,7 @@ function BracketApp() {
                 )}
 
                 {/* Desktop View Mode Toggle */}
-                {isSimulated && (
+                {hasCompletedResults && (
                   <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">
                     <button
                       type="button"
@@ -1564,7 +1616,7 @@ function BracketApp() {
                 )}
 
                 {/* Desktop Score Badge */}
-                {isSimulated && (
+                {hasCompletedResults && (
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-purple-100 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-300 text-xs font-black shrink-0 whitespace-nowrap">
                     <Flame className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
                     <span>{scoreDetails.score} / {totalPoolPoints} pts</span>
@@ -1672,7 +1724,7 @@ function BracketApp() {
                   onTouchEnd={handleMobileTouchEnd}
                 >
                   <div className="flex flex-col gap-2.5">
-                    {isSimulated && (
+                    {hasCompletedResults && (
                       <div className="flex items-center justify-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold mx-auto max-w-xs w-full">
                         <button
                           type="button"
@@ -2009,12 +2061,23 @@ function BracketApp() {
                           Super Bowl Champion Consensus
                         </h4>
                       </div>
-                      <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        {consensusItems.reduce((acc, c) => acc + c.count, 0)} of {leaderboard.length} picked
-                      </span>
+                      {hasHiddenEntries ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+                          <Lock className="w-3 h-3" />
+                          Hidden until kickoff
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                          {consensusItems.reduce((acc, c) => acc + c.count, 0)} of {leaderboard.length} picked
+                        </span>
+                      )}
                     </div>
 
-                    {consensusItems.length === 0 ? (
+                    {hasHiddenEntries ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Champion picks stay private until the Wild Card tournament kicks off.
+                      </p>
+                    ) : consensusItems.length === 0 ? (
                       <p className="text-xs text-slate-400 italic">
                         Consensus will appear here once participants make their Super Bowl champion picks.
                       </p>
@@ -2129,17 +2192,22 @@ function BracketApp() {
                           {leaderboard.map((entry) => {
                             const isCurrentUser = user && entry.userId === user.id;
                             const rank = entry.rank || 1;
-                            const totalPicks = Object.keys(entry.picks || {}).length;
+                            const totalPicks = entry.picksCount ?? Object.keys(entry.picks || {}).length;
+                            const isHidden = Boolean(entry.picksHidden);
                             const tb = entry.tiebreaker;
                             const tbStats = entry.tiebreakerStats;
 
                             return (
                               <tr
                                 key={entry.id}
-                                onClick={() => setViewingParticipant(entry)}
-                                className={`transition-colors cursor-pointer ${
+                                onClick={() => {
+                                  if (!isHidden) setViewingParticipant(entry);
+                                }}
+                                className={`transition-colors ${isHidden ? "cursor-default" : "cursor-pointer"} ${
                                   isCurrentUser
                                     ? "bg-purple-50/50 dark:bg-purple-950/20 font-bold"
+                                    : isHidden
+                                    ? ""
                                     : "hover:bg-slate-50/80 dark:hover:bg-slate-800/60"
                                 }`}
                               >
@@ -2191,7 +2259,12 @@ function BracketApp() {
                                 </td>
 
                                 <td className="py-3.5 px-4 text-center">
-                                  {entry.superBowlWinner ? (
+                                  {isHidden ? (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+                                      <Lock className="w-3 h-3" />
+                                      Hidden
+                                    </span>
+                                  ) : entry.superBowlWinner ? (
                                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-200">
                                       <TeamLogo
                                         alt={entry.superBowlWinner}
@@ -2207,7 +2280,16 @@ function BracketApp() {
                                 </td>
 
                                 <td className="py-3.5 px-4 text-center">
-                                  {tb ? (
+                                  {isHidden ? (
+                                    entry.hasTiebreaker ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+                                        <Lock className="w-3 h-3" />
+                                        Submitted
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">-</span>
+                                    )
+                                  ) : tb ? (
                                     <div className="inline-flex flex-col items-center">
                                       <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
                                         {tb.homeScore} - {tb.awayScore}
@@ -2215,7 +2297,7 @@ function BracketApp() {
                                           ({(tb.totalScore ?? (tb.homeScore + tb.awayScore))} pts)
                                         </span>
                                       </span>
-                                      {isSimulated && tbStats?.tier1TotalDiff !== undefined && (
+                                      {hasCompletedResults && tbStats?.tier1TotalDiff !== undefined && (
                                         <span className="text-[10px] text-purple-600 dark:text-purple-400 font-mono font-extrabold">
                                           diff: &plusmn;{tbStats.tier1TotalDiff}
                                         </span>
@@ -2242,17 +2324,26 @@ function BracketApp() {
                                 </td>
 
                                 <td className="py-3.5 px-4 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setViewingParticipant(entry);
-                                    }}
-                                    className="inline-flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                                    title="View full bracket"
-                                  >
-                                    <Eye className="w-4 h-4" />
-                                  </button>
+                                  {isHidden ? (
+                                    <span
+                                      className="inline-flex items-center justify-center p-1.5 rounded-lg text-slate-300 dark:text-slate-600 cursor-not-allowed"
+                                      title="Picks stay hidden until the bracket locks"
+                                    >
+                                      <Lock className="w-4 h-4" />
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setViewingParticipant(entry);
+                                      }}
+                                      className="inline-flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                      title="View full bracket"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -2269,14 +2360,14 @@ function BracketApp() {
       </main>
 
       {/* MODAL 1: VIEW PARTICIPANT BRACKET */}
-      {viewingParticipant && (() => {
+      {viewingParticipant && !viewingParticipant.picksHidden && (() => {
         const pMatchups = resolveBracketMatchups(viewingParticipant.picks, seeds);
 
         const renderViewerMatchupBox = (gameId: BracketGameId, label?: string) => {
           const slot = pMatchups[gameId];
           const pick = viewingParticipant.picks[gameId];
           const res = results[gameId];
-          const isDone = isSimulated && res?.isCompleted;
+          const isDone = hasCompletedResults && res?.isCompleted;
           const isCorrect = isDone && pick && pick === res.winner;
           const isWrong = isDone && pick && pick !== res.winner;
           const actualWinnerTeam = isDone && res?.winner ? seededTeamMap[res.winner] : null;

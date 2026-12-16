@@ -6,13 +6,18 @@ import {
   rankBracketParticipants,
   calculateBracketScore,
   extractBracketCode,
+  sanitizeBracketLeaderboardForCaller,
   SimulationResults,
   BracketParticipant,
   BracketPool,
   DEFAULT_ROUND_POINTS,
   PlayoffSeeds,
 } from "@/lib/playoff-bracket";
-import { fetchLivePlayoffSeeds } from "@/lib/bracket-server";
+import {
+  fetchLivePlayoffSeeds,
+  fetchLivePlayoffResults,
+  resolveBracketLockTime,
+} from "@/lib/bracket-server";
 
 export async function POST(request: Request) {
   try {
@@ -61,6 +66,28 @@ export async function POST(request: Request) {
     }
 
     const liveSeeds = await fetchLivePlayoffSeeds();
+    const seedsToCheck =
+      poolData.seeds?.afc?.length === 7 && poolData.seeds?.nfc?.length === 7
+        ? poolData.seeds
+        : liveSeeds;
+    const livePlayoff = await fetchLivePlayoffResults(seedsToCheck);
+    const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
+    const existingResults = poolData.results || {};
+    const hasRealCompleted =
+      !poolData.isSimulated && Object.values(existingResults).some((r) => r?.isCompleted);
+
+    if (
+      livePlayoff.anyGameStarted ||
+      hasRealCompleted ||
+      Date.now() >= new Date(lockTime).getTime() ||
+      (poolData.isLocked && !poolData.isSimulated)
+    ) {
+      return NextResponse.json(
+        { error: "Simulation is unavailable once real NFL playoff games have locked or started." },
+        { status: 400 }
+      );
+    }
+
     let results: SimulationResults = {};
     let isSimulated = false;
     let isLocked = false;
@@ -179,7 +206,7 @@ export async function POST(request: Request) {
       isLocked,
       simulatedAt,
       seeds: savedSeeds || liveSeeds,
-      leaderboard: rankedLeaderboard,
+      leaderboard: sanitizeBracketLeaderboardForCaller(rankedLeaderboard, false, caller.uid),
     });
   } catch (err: unknown) {
     if (err instanceof HttpError) {
