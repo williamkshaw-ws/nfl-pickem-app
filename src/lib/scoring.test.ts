@@ -1,0 +1,215 @@
+import { describe, expect, it } from "vitest";
+import { calculateWeeklyResults, applyAutoPicksToWeekPicks } from "@/lib/scoring";
+import type { UserPicks } from "@/types/nfl";
+import { game, picks, user, ms } from "@/test/fixtures";
+
+/** Weekly tiebreaker entry; the app stores totalScore, which defaults to home + away. */
+const tb = (homeScore: number, awayScore: number, totalScore = homeScore + awayScore) => ({
+  homeScore,
+  awayScore,
+  totalScore,
+});
+
+// A finished week: BAL, PHI win; the last game (tiebreaker) ends NYG 24, DAL 20 (total 44).
+const finishedWeek = () => [
+  game({ id: "g1", home: "BAL", away: "KC", date: "2026-09-13T17:00:00.000Z", final: [24, 20] }),
+  game({ id: "g2", home: "PHI", away: "WSH", date: "2026-09-13T20:25:00.000Z", final: [31, 17] }),
+  game({ id: "g3", home: "NYG", away: "DAL", date: "2026-09-14T00:20:00.000Z", final: [24, 20] }),
+];
+const allRight = { g1: "BAL", g2: "PHI", g3: "NYG" };
+const twoRight = { g1: "BAL", g2: "PHI", g3: "DAL" };
+
+const byId = <T extends { userId: string }>(rows: T[]) =>
+  Object.fromEntries(rows.map((r) => [r.userId, r]));
+
+describe("weekly pick'em: correct picks and 3-step tiebreaker", () => {
+  it("ranks by correct picks before looking at the tiebreaker", () => {
+    const results = calculateWeeklyResults(
+      finishedWeek(),
+      [user("a", "Amy"), user("b", "Ben")],
+      [
+        picks("a", 1, twoRight, { tiebreaker: tb(24, 20) }), // perfect tiebreaker
+        picks("b", 1, allRight, { tiebreaker: tb(50, 50) }),
+      ],
+      1
+    );
+    expect(results.map((r) => r.userId)).toEqual(["b", "a"]);
+    expect(byId(results).b).toMatchObject({ correctPicks: 3, rank: 1, isWeeklyWinner: true });
+    expect(byId(results).a).toMatchObject({ correctPicks: 2, rank: 2, isWeeklyWinner: false });
+  });
+
+  it("step 1: closest to the total combined points wins", () => {
+    const results = calculateWeeklyResults(
+      finishedWeek(),
+      [user("a", "Amy"), user("b", "Ben")],
+      [
+        picks("a", 1, allRight, { tiebreaker: tb(30, 20) }), // total 50, off by 6
+        picks("b", 1, allRight, { tiebreaker: tb(21, 20) }), // total 41, off by 3
+      ],
+      1
+    );
+    const [winner, second] = results;
+    expect(winner.userId).toBe("b");
+    expect(winner.tiebreaker?.tier1TotalDiff).toBe(3);
+    expect(second.tiebreaker?.tier1TotalDiff).toBe(6);
+    expect(winner.rank).toBe(1);
+    expect(second.rank).toBe(2);
+    expect(winner.tiebreakerExplanation).toMatch(/Tier 1/);
+  });
+
+  it("uses an explicit totalScore prediction for step 1 when one is given", () => {
+    const results = calculateWeeklyResults(
+      finishedWeek(),
+      [user("a", "Amy"), user("b", "Ben")],
+      [
+        // home+away = 44 but the entered total of 60 is what counts
+        picks("a", 1, allRight, { tiebreaker: tb(24, 20, 60) }),
+        picks("b", 1, allRight, { tiebreaker: tb(30, 20) }),
+      ],
+      1
+    );
+    expect(byId(results).a.tiebreaker?.tier1TotalDiff).toBe(16);
+    expect(results[0].userId).toBe("b");
+  });
+
+  it("step 2: tied on total, closest to the home score wins", () => {
+    const results = calculateWeeklyResults(
+      finishedWeek(),
+      [user("a", "Amy"), user("b", "Ben")],
+      [
+        picks("a", 1, allRight, { tiebreaker: tb(20, 24) }), // total 44, home off 4
+        picks("b", 1, allRight, { tiebreaker: tb(23, 21) }), // total 44, home off 1
+      ],
+      1
+    );
+    expect(results[0].userId).toBe("b");
+    expect(results[0].tiebreaker).toMatchObject({ tier1TotalDiff: 0, tier2HomeDiff: 1 });
+    expect(results[1].rank).toBe(2);
+    expect(results[0].tiebreakerExplanation).toMatch(/Tier 2/);
+  });
+
+  it("step 3: tied on total and home, closest to the away score wins", () => {
+    const results = calculateWeeklyResults(
+      finishedWeek(),
+      [user("a", "Amy"), user("b", "Ben")],
+      [
+        picks("a", 1, allRight, { tiebreaker: tb(24, 23, 44) }), // away off 3
+        picks("b", 1, allRight, { tiebreaker: tb(24, 21, 44) }), // away off 1
+      ],
+      1
+    );
+    expect(results[0].userId).toBe("b");
+    expect(results[0].tiebreaker).toMatchObject({ tier1TotalDiff: 0, tier2HomeDiff: 0, tier3AwayDiff: 1 });
+    expect(results[1].rank).toBe(2);
+    expect(results[0].tiebreakerExplanation).toMatch(/Tier 3/);
+  });
+
+  it("names co-winners when players are tied through all three steps", () => {
+    const shared = tb(27, 17);
+    const results = calculateWeeklyResults(
+      finishedWeek(),
+      [user("a", "Amy"), user("b", "Ben"), user("c", "Cal")],
+      [
+        picks("a", 1, allRight, { tiebreaker: shared }),
+        picks("b", 1, allRight, { tiebreaker: { ...shared } }),
+        picks("c", 1, twoRight, { tiebreaker: shared }),
+      ],
+      1
+    );
+    const r = byId(results);
+    expect(r.a).toMatchObject({ rank: 1, isWeeklyWinner: true });
+    expect(r.b).toMatchObject({ rank: 1, isWeeklyWinner: true });
+    expect(r.c).toMatchObject({ rank: 3, isWeeklyWinner: false });
+    expect(r.a.tiebreakerExplanation).toMatch(/Co-Winners/);
+  });
+
+  it("uses the game flagged as the tiebreaker game instead of the last kickoff", () => {
+    const games = finishedWeek();
+    // Flag the first game and give it a different score than the last game
+    games[0].isTiebreakerGame = true;
+    games[0].homeScore = 10;
+    games[0].awayScore = 3;
+    games[0].winnerTeamId = "BAL";
+    const results = calculateWeeklyResults(
+      games,
+      [user("a", "Amy")],
+      [picks("a", 1, allRight, { tiebreaker: tb(10, 3) })],
+      1
+    );
+    expect(results[0].tiebreaker).toMatchObject({ actualHome: 10, actualAway: 3, actualTotal: 13, tier1TotalDiff: 0 });
+  });
+
+  it("does not crown a weekly winner until every game is final", () => {
+    const games = finishedWeek();
+    games[2] = game({ id: "g3", home: "NYG", away: "DAL", date: "2026-09-14T00:20:00.000Z", state: "in" });
+    const results = calculateWeeklyResults(
+      games,
+      [user("a", "Amy"), user("b", "Ben")],
+      [picks("a", 1, allRight), picks("b", 1, twoRight)],
+      1
+    );
+    expect(results.every((r) => !r.isWeeklyWinner)).toBe(true);
+    expect(results[0].totalGames).toBe(2);
+    // No tiebreaker diffs while the tiebreaker game is still live
+    expect(results[0].tiebreaker).toBeUndefined();
+  });
+
+  it("does not crown anyone when nobody made picks", () => {
+    const results = calculateWeeklyResults(finishedWeek(), [user("a"), user("b")], [], 1);
+    expect(results.every((r) => !r.isWeeklyWinner)).toBe(true);
+  });
+
+  it("counts either team as correct when a game ends in a tie", () => {
+    const games = [game({ id: "t", home: "ARI", away: "SEA", date: "2026-09-13T20:05:00.000Z", final: [20, 20] })];
+    const results = calculateWeeklyResults(
+      games,
+      [user("a"), user("b"), user("c")],
+      [picks("a", 1, { t: "ARI" }), picks("b", 1, { t: "SEA" })],
+      1
+    );
+    const r = byId(results);
+    expect(r.a.correctPicks).toBe(1);
+    expect(r.b.correctPicks).toBe(1);
+    expect(r.c.correctPicks).toBe(0);
+  });
+
+  // Known gap: when two players tie on correct picks and only one entered a tiebreaker,
+  // the comparison falls through to alphabetical order, so "Amy" (no tiebreaker) beats "Zed".
+  // Remove `.fails` once a missing tiebreaker is ranked behind a submitted one.
+  it.fails("ranks a player who entered a tiebreaker above one who did not", () => {
+    const results = calculateWeeklyResults(
+      finishedWeek(),
+      [user("amy", "Amy"), user("zed", "Zed")],
+      [picks("amy", 1, allRight), picks("zed", 1, allRight, { tiebreaker: tb(30, 30) })],
+      1
+    );
+    expect(results[0].userId).toBe("zed");
+    expect(results[0].rank).toBe(1);
+  });
+});
+
+describe("auto-picks only fill games that are locked", () => {
+  const games = [
+    game({ id: "early", home: "BUF", away: "MIA", date: "2026-09-13T17:00:00.000Z", homeRecord: "1-1", awayRecord: "2-0" }),
+    game({ id: "late", home: "LAR", away: "SF", date: "2026-09-13T20:25:00.000Z" }),
+  ];
+
+  it("fills missing picks for started games and leaves future games empty", () => {
+    const out = applyAutoPicksToWeekPicks(games, [{ id: "a" }], [] as UserPicks[], 1, "home", "game", ms("2026-09-13T18:00:00.000Z"));
+    expect(out).toHaveLength(1);
+    expect(out[0].picks).toEqual({ early: "BUF" });
+    expect(out[0].autoPickedGameIds).toEqual(["early"]);
+  });
+
+  it("never overwrites a pick the player made", () => {
+    const existing = [picks("a", 1, { early: "MIA" })];
+    const out = applyAutoPicksToWeekPicks(games, [{ id: "a" }], existing, 1, "home", "game", ms("2026-09-13T21:00:00.000Z"));
+    expect(out[0].picks).toEqual({ early: "MIA", late: "LAR" });
+    expect(out[0].autoPickedGameIds).toEqual(["late"]);
+  });
+
+  it("'record' policy takes the team with the better record (home on a tie)", () => {
+    const out = applyAutoPicksToWeekPicks(games, [{ id: "a" }], [] as UserPicks[], 1, "record", "game", ms("2026-09-13T21:00:00.000Z"));
+    expect(out[0].picks).toEqual({ early: "MIA", late: "LAR" });
+  });
+});
