@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { TeamLogo } from "@/components/TeamLogo";
 import { auth, db } from "@/lib/firebase";
-import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
+import { signInWithIdentifier, sendPasswordResetForIdentifier } from "@/lib/username-auth";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { useAuth } from "@/components/AuthProvider";
 import { GameSwitcherDropdown } from "@/components/GameSwitcherDropdown";
@@ -439,23 +439,6 @@ export function LandingPage() {
     setLoginLoading(true);
 
     try {
-      let email = loginIdentifier.trim();
-
-      if (!email.includes("@")) {
-        const lookupRes = await fetch("/api/auth/lookup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier: email }),
-        });
-        const lookupData = await lookupRes.json();
-        if (!lookupRes.ok || !lookupData.email) {
-          setLoginError(lookupData.error || "No account found with that username.");
-          setLoginLoading(false);
-          return;
-        }
-        email = lookupData.email;
-      }
-
       let pendingRedirect: string | null = null;
       let pendingJoin: string | null = null;
       let pendingCreate: string | null = null;
@@ -530,7 +513,8 @@ export function LandingPage() {
         }
       }
 
-      const userCredential = await signInWithEmailAndPassword(auth, email, loginPassword);
+      // Usernames are checked on the server, so the account's email never reaches the browser
+      const userCredential = await signInWithIdentifier(loginIdentifier, loginPassword);
 
       if (!userCredential.user.emailVerified) {
         await auth.signOut();
@@ -669,24 +653,7 @@ export function LandingPage() {
 
     setLoginResetSending(true);
     try {
-      let email = raw;
-      if (!email.includes("@")) {
-        const lookupRes = await fetch("/api/auth/lookup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier: email }),
-        });
-        const lookupData = await lookupRes.json();
-        if (!lookupRes.ok || !lookupData.email) {
-          setLoginError(lookupData.error || "No account found with that username.");
-          setLoginResetSending(false);
-          return;
-        }
-        email = lookupData.email;
-      }
-
-      await sendPasswordResetEmail(auth, email);
-      setLoginResetMessage(`Password reset link sent to ${email}! Check your inbox.`);
+      setLoginResetMessage(await sendPasswordResetForIdentifier(raw));
     } catch (caught) {
       const err = caught as AppError;
       setLoginError(err.message ? err.message.replace("Firebase: ", "") : "Failed to send reset email.");

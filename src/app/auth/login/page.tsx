@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { auth, db } from "@/lib/firebase";
-import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
+import { signInWithIdentifier, sendPasswordResetForIdentifier } from "@/lib/username-auth";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -212,24 +212,6 @@ export default function Login() {
     setLoading(true);
 
     try {
-      let loginEmail = identifier.trim();
-
-      // If user provided a username instead of an email, look up the email
-      if (!loginEmail.includes("@")) {
-        const lookupRes = await fetch("/api/auth/lookup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier: loginEmail }),
-        });
-        const lookupData = await lookupRes.json();
-        if (!lookupRes.ok || !lookupData.email) {
-          setError(lookupData.error || "No account found with that username.");
-          setLoading(false);
-          return;
-        }
-        loginEmail = lookupData.email;
-      }
-
       // Pre-resolve any join code before sign-in to guarantee redirect priorities
       const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
       const codeToJoin = manualJoinCode.trim() || joinCode || params?.get("join");
@@ -285,7 +267,8 @@ export default function Login() {
         }
       }
 
-      const userCredential = await signInWithEmailAndPassword(auth, loginEmail, password);
+      // Usernames are checked on the server, so the account's email never reaches the browser
+      const userCredential = await signInWithIdentifier(identifier, password);
 
       if (!userCredential.user.emailVerified) {
         await auth.signOut();
@@ -341,24 +324,7 @@ export default function Login() {
 
     setResetSending(true);
     try {
-      let email = raw;
-      if (!email.includes("@")) {
-        const lookupRes = await fetch("/api/auth/lookup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier: email }),
-        });
-        const lookupData = await lookupRes.json();
-        if (!lookupRes.ok || !lookupData.email) {
-          setError(lookupData.error || "No account found with that username.");
-          setResetSending(false);
-          return;
-        }
-        email = lookupData.email;
-      }
-
-      await sendPasswordResetEmail(auth, email);
-      setResetMessage(`Password reset link sent to ${email}! Check your inbox.`);
+      setResetMessage(await sendPasswordResetForIdentifier(raw));
     } catch (caught) {
       const err = caught as AppError;
       setError(err.message ? err.message.replace("Firebase: ", "") : "Failed to send reset email.");

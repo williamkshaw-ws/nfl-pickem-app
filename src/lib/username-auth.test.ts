@@ -1,0 +1,139 @@
+/**
+ * Username sign-in and password reset must never hand a username's email address to the browser.
+ */
+import { existsSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type DocData = Record<string, any>;
+let users: Record<string, DocData>;
+
+function fakeDb() {
+  const query = (field: string, value: unknown) => ({
+    limit: () => ({
+      get: async () => {
+        const docs = Object.entries(users)
+          .filter(([, d]) => d[field] === value)
+          .map(([id, d]) => ({ id, data: () => d }));
+        return { docs, empty: docs.length === 0 };
+      },
+    }),
+  });
+  return { collection: () => ({ where: (f: string, _op: string, v: unknown) => query(f, v) }) };
+}
+
+vi.mock("@/lib/server-auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server-auth")>()),
+  adminDb: () => fakeDb(),
+}));
+vi.mock("@/lib/firebase-admin", () => ({
+  adminAuth: { createCustomToken: async (uid: string) => `custom-token-for-${uid}` },
+}));
+
+const { POST: login } = await import("@/app/api/auth/username-login/route");
+const { POST: reset } = await import("@/app/api/auth/username-reset/route");
+
+const PASSWORD = "correct horse battery staple";
+let identityCalls: { method: string; body: DocData; referer: string | null }[];
+let identityAnswer: (method: string, body: DocData) => { status: number; body: DocData };
+
+beforeEach(() => {
+  process.env.NEXT_PUBLIC_FIREBASE_API_KEY = "test-key";
+  users = {
+    u_dana: { username: "dana", email: "dana@example.test" },
+    u_ban: { username: "banned", email: "ban@example.test", banned: true },
+  };
+  identityCalls = [];
+  identityAnswer = (method, body) => {
+    if (method === "sendOobCode") return { status: 200, body: { email: body.email } };
+    if (body.email === "dana@example.test" && body.password === PASSWORD) {
+      return { status: 200, body: { localId: "u_dana", email: body.email, idToken: "x" } };
+    }
+    return { status: 400, body: { error: { message: "INVALID_LOGIN_CREDENTIALS" } } };
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      const method = String(url).split("accounts:")[1].split("?")[0];
+      const body = JSON.parse(String(init.body));
+      identityCalls.push({ method, body, referer: (init.headers as Record<string, string>).Referer ?? null });
+      const answer = identityAnswer(method, body);
+      return { ok: answer.status === 200, status: answer.status, json: async () => answer.body };
+    })
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+let ipCounter = 0;
+function post(handler: (r: Request) => Promise<Response>, path: string, body: DocData) {
+  return handler(
+    new Request(`https://pocketpicks.test${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": `10.1.0.${++ipCounter}` },
+      body: JSON.stringify(body),
+    })
+  ).then(async (res) => ({ status: res.status, text: await res.text() }));
+}
+
+describe("username sign-in", () => {
+  it("returns a sign-in token, not the email, for the right password", async () => {
+    const res = await post(login, "/api/auth/username-login", { identifier: "Dana", password: PASSWORD });
+
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.text)).toEqual({ token: "custom-token-for-u_dana" });
+    expect(res.text).not.toContain("dana@example.test");
+    expect(identityCalls[0].referer).toBe("https://pocketpicks.test/");
+  });
+
+  it("gives the same answer for a wrong password, an unknown username and a banned account", async () => {
+    const answers = await Promise.all([
+      post(login, "/api/auth/username-login", { identifier: "dana", password: "nope" }),
+      post(login, "/api/auth/username-login", { identifier: "nobody", password: "nope" }),
+      post(login, "/api/auth/username-login", { identifier: "banned", password: PASSWORD }),
+    ]);
+    for (const res of answers) {
+      expect(res.status).toBe(401);
+      expect(JSON.parse(res.text).code).toBe("auth/invalid-credential");
+      expect(res.text).not.toMatch(/@example\.test/);
+    }
+  });
+
+  it("passes on a disabled account like the Firebase SDK does", async () => {
+    identityAnswer = () => ({ status: 400, body: { error: { message: "USER_DISABLED : The user account has been disabled" } } });
+    const res = await post(login, "/api/auth/username-login", { identifier: "dana", password: PASSWORD });
+
+    expect(res.status).toBe(403);
+    expect(JSON.parse(res.text).code).toBe("auth/user-disabled");
+  });
+
+  it("refuses an email address (those sign in directly with Firebase)", async () => {
+    const res = await post(login, "/api/auth/username-login", { identifier: "dana@example.test", password: PASSWORD });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("forgot password by username", () => {
+  it("has Firebase email the account without revealing the address", async () => {
+    const res = await post(reset, "/api/auth/username-reset", { identifier: "dana" });
+
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain("dana@example.test");
+    expect(identityCalls).toEqual([
+      { method: "sendOobCode", body: { requestType: "PASSWORD_RESET", email: "dana@example.test" }, referer: "https://pocketpicks.test/" },
+    ]);
+  });
+
+  it("answers the same for an unknown username and sends nothing", async () => {
+    const known = await post(reset, "/api/auth/username-reset", { identifier: "dana" });
+    identityCalls = [];
+    const unknown = await post(reset, "/api/auth/username-reset", { identifier: "nobody" });
+
+    expect(unknown).toEqual(known);
+    expect(identityCalls).toEqual([]);
+  });
+});
+
+it("no longer serves the old username-to-email lookup", () => {
+  expect(existsSync("src/app/api/auth/lookup/route.ts")).toBe(false);
+});
