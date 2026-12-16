@@ -3,7 +3,7 @@
 import React, { useMemo, useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { fireCelebrationConfetti } from "@/lib/confetti";
-import { Game, User, UserPicks, Team, EliminatorStatus, WeeklyPlayerResult, isPickCorrect, isSurvivorPickWon } from "@/types/nfl";
+import { Game, User, UserPicks, Team, EliminatorStatus, WeeklyPlayerResult, isPickCorrect, isSurvivorPickWon, type OverrideLogEntry, type LeagueSettings } from "@/types/nfl";
 import { Check, X, Clock, Trophy, Sparkles, HelpCircle, Zap, ShieldAlert } from "lucide-react";
 import { TeamLogo } from "./TeamLogo";
 import { isClinchingEligibleTiming } from "@/lib/clinching-scenarios";
@@ -34,8 +34,8 @@ interface PickMatrixProps {
   eliminatorEnabled?: boolean;
   eliminatorStatus?: EliminatorStatus[];
   weeklyResults?: WeeklyPlayerResult[];
-  settings?: any;
-  overrideLogs?: any[];
+  settings?: Partial<LeagueSettings>;
+  overrideLogs?: OverrideLogEntry[];
 }
 
 export function PickMatrix({
@@ -57,7 +57,7 @@ export function PickMatrix({
 
   const recentOverrideLogs = useMemo(() => {
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-    return (overrideLogs || []).filter((log: any) => {
+    return (overrideLogs || []).filter((log) => {
       const ts = new Date(log.timestamp).getTime();
       return Number.isFinite(ts) && mountTime - ts <= sevenDaysMs;
     });
@@ -334,7 +334,7 @@ export function PickMatrix({
         } else if (p.tbDiff !== undefined) {
           const prev = idx > 0 ? enhanced[idx - 1] : null;
           if (prev && prev.correctCount === p.correctCount && prev.tbDiff === p.tbDiff) {
-            rank = (prev as any).rank || idx;
+            rank = (prev as { rank?: number }).rank || idx;
           }
           tiedWithOthers =
             enhanced.filter(
@@ -861,7 +861,7 @@ export function PickMatrix({
           >
             {renderColGroup()}
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 bg-white dark:bg-slate-900">
-              {displayPlayers.map((stat, idx) => {
+              {displayPlayers.map((stat) => {
                 const user = stat.user;
                 const isMe = user.id === currentUserId;
                 const contention = playerContentionMap.get(user.id) || {
@@ -1153,7 +1153,7 @@ export function PickMatrix({
                             (() => {
                               const isTbLocked = isGameLockedClient(tbGame, games, lockPolicy);
                               // Hide tiebreaker from other players until the tiebreaker game has kicked off
-                              if ((!isTbLocked && user.id !== currentUserId) || (stat.tb as any)?.isHidden) {
+                              if ((!isTbLocked && user.id !== currentUserId) || (stat.tb as { isHidden?: boolean })?.isHidden) {
                                 return (
                                   <span
                                     className="text-[9px] font-bold text-slate-300 dark:text-slate-600"

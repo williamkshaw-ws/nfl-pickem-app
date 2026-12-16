@@ -13,6 +13,8 @@ import { LandingPage } from "@/components/LandingPage";
 import { UserSettingsModal } from "@/components/UserSettingsModal";
 import { GameSwitcherDropdown } from "@/components/GameSwitcherDropdown";
 import { extractSquaresCode } from "@/lib/squares-validation";
+import type { AppError } from "@/lib/errors";
+import { useHasMounted } from "@/lib/useHasMounted";
 
 interface LeagueMembership {
   id: string;
@@ -28,11 +30,7 @@ export default function HomeClient() {
   const [leagueChecked, setLeagueChecked] = useState(false);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [memberships, setMemberships] = useState<LeagueMembership[]>([]);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useHasMounted();
 
   // Modals for 0-league onboarding or direct join
   const [showCreate, setShowCreate] = useState(false);
@@ -150,6 +148,7 @@ export default function HomeClient() {
       const params = new URLSearchParams(window.location.search);
       const create = params.get("create");
       if (create) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state (URL or localStorage) after hydration
         setShowCreate(true);
         const nameParam = params.get("name") || (typeof window !== "undefined" ? localStorage.getItem("pending_create_league_name") : null);
         if (nameParam) {
@@ -171,6 +170,7 @@ export default function HomeClient() {
 
     const currentUid = user?.id || auth.currentUser?.uid;
     if (!currentUid) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the league check when the user signs out
       setLeagueChecked(false);
       setIsRedirecting(false);
       return;
@@ -290,7 +290,8 @@ export default function HomeClient() {
         localStorage.setItem("last_active_league", data.leagueId);
       }
       router.replace(`/league/${data.leagueId}`);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       setCreateError(err.message || "Failed to create league");
       setCreating(false);
@@ -322,7 +323,8 @@ export default function HomeClient() {
         localStorage.setItem("last_active_league", data.leagueId);
       }
       router.replace(`/league/${data.leagueId}`);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       setJoinError(err.message || "Failed to join league.");
       setJoining(false);

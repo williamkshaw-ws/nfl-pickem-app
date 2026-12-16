@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     if (userData.banned || !userData.email) throw notFound();
 
     return NextResponse.json({ email: userData.email });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

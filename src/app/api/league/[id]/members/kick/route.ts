@@ -55,7 +55,7 @@ export async function POST(
     }
 
     return NextResponse.json({ success: true, kicked: true });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

@@ -2,7 +2,7 @@ import {
   AutoPickPolicy,
   UserAutoPickPreference,
   Game,
-  User,
+  ScoringUser,
   UserPicks,
   WeeklyPlayerResult,
   SeasonPlayerStanding,
@@ -157,7 +157,7 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
  */
 export function calculateWeeklyResults(
   games: Game[],
-  users: User[],
+  users: ScoringUser[],
   allPicks: UserPicks[],
   weekNumber: number,
   autoPickPolicy: AutoPickPolicy = "none",
@@ -414,7 +414,7 @@ export function calculateWeeklyResults(
  */
 export function calculateSeasonStandings(
   allWeeksGames: Record<number, Game[]>,
-  users: User[],
+  users: ScoringUser[],
   allPicks: UserPicks[],
   autoPickPolicy: AutoPickPolicy = "none",
   lockPolicy: string = "game",
@@ -615,9 +615,9 @@ export interface SurvivorUserStatus {
  * - Players eliminated in week W cannot have survivor picks in any subsequent week (w > W).
  */
 export function calculateSurvivorStatus(
-  gamesByWeek: Record<number, any[]>,
+  gamesByWeek: Record<number, Game[]>,
   users: { id: string; name?: string }[],
-  rawAllPicks: any[],
+  rawAllPicks: UserPicks[],
   currentWeek: number,
   limitWeek: number,
   lockPolicy: string = "game",
@@ -638,7 +638,7 @@ export function calculateSurvivorStatus(
 
       if (elimPick) {
         const game = gamesForW.find(
-          (g: any) => g.homeTeam.id === elimPick || g.awayTeam.id === elimPick
+          (g) => g.homeTeam.id === elimPick || g.awayTeam.id === elimPick
         );
 
         let won = false;
@@ -667,7 +667,7 @@ export function calculateSurvivorStatus(
         let isPickLocked = false;
         if (game) {
           if (lockPolicy === "first_game") {
-            const earliestTime = Math.min(...gamesForW.map((g: any) => new Date(g.date).getTime()));
+            const earliestTime = Math.min(...gamesForW.map((g) => new Date(g.date).getTime()));
             isPickLocked = now >= earliestTime;
           } else {
             isPickLocked = now >= new Date(game.date).getTime();
@@ -686,14 +686,14 @@ export function calculateSurvivorStatus(
         };
       } else {
         const isWeekPast = w < currentWeek;
-        const isWeekComplete = gamesForW.length > 0 && gamesForW.every((g: any) => g.status?.completed);
+        const isWeekComplete = gamesForW.length > 0 && gamesForW.every((g) => g.status?.completed);
         let isWeekFullyLocked = false;
         if (gamesForW.length > 0) {
           if (lockPolicy === "first_game") {
-            const earliest = Math.min(...gamesForW.map((g: any) => new Date(g.date).getTime()));
+            const earliest = Math.min(...gamesForW.map((g) => new Date(g.date).getTime()));
             isWeekFullyLocked = now >= earliest;
           } else {
-            isWeekFullyLocked = gamesForW.every((g: any) => now >= new Date(g.date).getTime());
+            isWeekFullyLocked = gamesForW.every((g) => now >= new Date(g.date).getTime());
           }
         }
 
@@ -718,7 +718,7 @@ export function calculateSurvivorStatus(
     currentWeek > 1 ||
     (week1Games.length > 0 &&
       week1Games.every(
-        (g: any) => g.status?.completed || now >= new Date(g.date).getTime()
+        (g) => g.status?.completed || now >= new Date(g.date).getTime()
       ));
 
   if (isWeek1Locked) {
@@ -746,7 +746,7 @@ export function calculateSurvivorStatus(
         w < currentWeek ||
         (gamesForW.length > 0 &&
           gamesForW.every(
-            (g: any) => g.status?.completed || now >= new Date(g.date).getTime()
+            (g) => g.status?.completed || now >= new Date(g.date).getTime()
           ));
       if (isWeekPastOrLocked) {
         for (const uid of [...activeSurvivors]) {

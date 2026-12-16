@@ -70,7 +70,7 @@ export async function POST(req: Request) {
 
     // Do NOT return the link in the response to prevent bypassing email verification
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error) {
     return errorResponse(error);
   }
 }

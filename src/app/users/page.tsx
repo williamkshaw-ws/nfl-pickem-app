@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import Link from "next/link";
+import type { AppError } from "@/lib/errors";
 
 interface LeagueEnrollment {
   id: string;
@@ -103,7 +104,8 @@ export default function AdminUsersPage() {
       }
       const data = await res.json();
       setUsers(data.users || []);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       setFetchError(err.message || "Failed to load users");
     } finally {
       setLoadingUsers(false);
@@ -129,6 +131,7 @@ export default function AdminUsersPage() {
 
   // Check initial session
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API on mount; the fetch sets loading state
     checkAdminAuth();
   }, [checkAdminAuth]);
 
@@ -154,7 +157,8 @@ export default function AdminUsersPage() {
 
       setIsAuthenticated(true);
       fetchUsers();
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       setLoginError(err.message || "Failed to authenticate");
     } finally {
       setLoginLoading(false);
@@ -194,7 +198,8 @@ export default function AdminUsersPage() {
       showToast(shouldBan ? `@${user.username} has been banned.` : `@${user.username} has been unbanned.`);
       setUserToBan(null);
       await fetchUsers();
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       showToast(err.message || "Action failed", "error");
     } finally {
       setActionLoading(false);
@@ -222,7 +227,8 @@ export default function AdminUsersPage() {
       showToast(`User @${userToDelete.username} permanently deleted.`);
       setUserToDelete(null);
       await fetchUsers();
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       showToast(err.message || "Failed to delete user", "error");
     } finally {
       setActionLoading(false);
@@ -567,7 +573,7 @@ export default function AdminUsersPage() {
               ].map((tab) => (
                 <button
                   key={tab.id}
-                  onClick={() => setFilterTab(tab.id as any)}
+                  onClick={() => setFilterTab(tab.id as typeof filterTab)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                     filterTab === tab.id
                       ? "bg-emerald-600 text-white shadow-sm"

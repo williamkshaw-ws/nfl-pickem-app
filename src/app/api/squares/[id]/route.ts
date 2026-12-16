@@ -347,7 +347,6 @@ export async function DELETE(
 ) {
   try {
     const caller = await requireUser(request);
-    const ip = getClientIp(request);
     enforceRateLimit(`squares_delete:${caller.uid}`, 20, 60_000);
 
     const { id } = await params;

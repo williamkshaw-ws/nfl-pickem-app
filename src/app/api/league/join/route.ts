@@ -81,7 +81,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ success: true, leagueId: cleanCode });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

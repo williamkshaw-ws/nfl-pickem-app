@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import type { DocumentData } from "firebase-admin/firestore";
+import type { Game, PastSeasonChampion, ScoringUser, UserPicks } from "@/types/nfl";
 import {
   requireUser,
   requireMember,
@@ -19,13 +21,13 @@ import {
 import { normalizeVenmoHandle } from "@/lib/payouts";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { computeClinchingAnalysis } from "@/lib/clinching-scenarios";
-import { summarizeOverrideChanges } from "@/lib/override-summary";
+import { summarizeOverrideChanges, type OverrideLogLike } from "@/lib/override-summary";
 
 // Throttle automatic ESPN sync on page load to at most once every 60 seconds per week
 const lastAutoSyncByWeek: Record<number, number> = {};
 
 // In-memory cache of finalized past weeks keyed by `${seasonYear}:${week}` so warm instances skip Firestore reads
-const finalizedPastWeeksCache: Record<string, any[]> = {};
+const finalizedPastWeeksCache: Record<string, Game[]> = {};
 
 export async function GET(
   request: Request,
@@ -65,7 +67,7 @@ export async function GET(
       email: "",
       emailVerified: false,
     };
-    let league: any = null;
+    let league: DocumentData | null = null;
     let isCommissioner = false;
 
     if (authHeader.startsWith("Bearer ")) {
@@ -120,7 +122,7 @@ export async function GET(
         : Promise.resolve("");
 
     // Commissioner override logs (full loads for authenticated members) run in parallel with the rest
-    const overrideLogsPromise: Promise<any[]> =
+    const overrideLogsPromise: Promise<(OverrideLogLike & DocumentData)[]> =
       caller.uid !== "guest" && !isPollMode
         ? db
             .collection("leagues")
@@ -129,7 +131,7 @@ export async function GET(
             .orderBy("timestamp", "desc")
             .limit(25)
             .get()
-            .then((logsSnap) => logsSnap.docs.map((d) => ({ id: d.id, ...d.data() })))
+            .then((logsSnap) => logsSnap.docs.map((d) => ({ id: d.id, ...(d.data() as OverrideLogLike & DocumentData) })))
             .catch((logErr) => {
               console.warn("Error fetching override logs:", logErr);
               return [];
@@ -163,11 +165,11 @@ export async function GET(
 
     // Check if ESPN sync is needed
     const currentWeekGames = gamesByWeek[activeWeek] || [];
-    const hasLiveGames = currentWeekGames.some((g: any) => 
+    const hasLiveGames = currentWeekGames.some((g) => 
       g.status?.state === "in" || 
       (!g.status?.completed && now >= new Date(g.date).getTime() && now <= new Date(g.date).getTime() + 4.5 * 3600 * 1000)
     );
-    const hasPendingGames = currentWeekGames.some((g: any) => !g.status?.completed);
+    const hasPendingGames = currentWeekGames.some((g) => !g.status?.completed);
     const syncThrottle = hasLiveGames ? 20_000 : hasPendingGames ? 60_000 : 300_000;
 
     if (!lastAutoSyncByWeek[activeWeek] || now - lastAutoSyncByWeek[activeWeek] > syncThrottle) {
@@ -199,7 +201,7 @@ export async function GET(
     const stalePastWeeks: number[] = [];
     for (let w = 1; w < settings.currentWeek; w++) {
       const pastGames = gamesByWeek[w] || [];
-      const isUnfinalized = pastGames.length === 0 || pastGames.some((g: any) => !g.status?.completed);
+      const isUnfinalized = pastGames.length === 0 || pastGames.some((g) => !g.status?.completed);
       if (isUnfinalized) {
         stalePastWeeks.push(w);
       }
@@ -220,7 +222,7 @@ export async function GET(
             const cachedDoc = await db.collection("system_nfl_games").doc(String(w)).get();
             if (cachedDoc.exists) {
               const cachedGames = cachedDoc.data()?.games;
-              if (Array.isArray(cachedGames) && cachedGames.length > 0 && cachedGames.every((g: any) => g.status?.completed)) {
+              if (Array.isArray(cachedGames) && cachedGames.length > 0 && cachedGames.every((g) => g.status?.completed)) {
                 const cleanCachedGames = stripOddsFromGames(cachedGames);
                 gamesByWeek[w] = cleanCachedGames;
                 finalizedPastWeeksCache[cacheKey] = cleanCachedGames;
@@ -232,7 +234,7 @@ export async function GET(
             const syncRes = await syncWeekFromEspn(w, seasonYear);
             if (syncRes.synced && syncRes.games?.length > 0) {
               gamesByWeek[w] = syncRes.games;
-              if (syncRes.games.every((g: any) => g.status?.completed)) {
+              if (syncRes.games.every((g) => g.status?.completed)) {
                 finalizedPastWeeksCache[cacheKey] = syncRes.games;
               }
               await db
@@ -258,7 +260,7 @@ export async function GET(
       settings.venmoHandle = commishVenmo;
     }
 
-    const users: any[] = [];
+    const users: (ScoringUser & { username: string })[] = [];
     userSnaps.forEach((userSnap) => {
       userSnap.docs.forEach((doc) => {
         const u = doc.data();
@@ -272,7 +274,7 @@ export async function GET(
       });
     });
 
-    const rawAllPicks: any[] = picksSnap.docs.map((doc) => doc.data());
+    const rawAllPicks = picksSnap.docs.map((doc) => doc.data() as UserPicks);
 
     const availableWeeks = Array.from({ length: 18 }, (_, i) => i + 1);
 
@@ -280,8 +282,8 @@ export async function GET(
 
     // Tiebreaker game for active week
     const tbGame =
-      gamesForWeek.find((g: any) => g.isTiebreakerGame) ||
-      [...gamesForWeek].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+      gamesForWeek.find((g) => g.isTiebreakerGame) ||
+      [...gamesForWeek].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
     const tbLocked = tbGame ? isGameLocked(tbGame, gamesForWeek, settings.lockPolicy, now) : false;
 
@@ -328,7 +330,7 @@ export async function GET(
       // If all games in a past week are already completed/locked, return full record
       const allThisWeekLocked =
         gamesForThisWeek.length > 0 &&
-        gamesForThisWeek.every((g: any) => isGameLocked(g, gamesForThisWeek, settings.lockPolicy, now));
+        gamesForThisWeek.every((g) => isGameLocked(g, gamesForThisWeek, settings.lockPolicy, now));
       if (p.week < settings.currentWeek && allThisWeekLocked) {
         return p;
       }
@@ -342,7 +344,7 @@ export async function GET(
       if (p.picks && typeof p.picks === "object") {
         for (const [gameId, pickedTeamId] of Object.entries(p.picks)) {
           if (!pickedTeamId) continue;
-          const game = gamesForThisWeek.find((g: any) => g.id === gameId);
+          const game = gamesForThisWeek.find((g) => g.id === gameId);
           if (
             (game && isGameLocked(game, gamesForThisWeek, settings.lockPolicy, now)) ||
             (isActiveClinchingContender && gameId === clinchingRemainingGameId)
@@ -355,8 +357,8 @@ export async function GET(
       }
 
       const thisTbGame =
-        gamesForThisWeek.find((g: any) => g.isTiebreakerGame) ||
-        [...gamesForThisWeek].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+        gamesForThisWeek.find((g) => g.isTiebreakerGame) ||
+        [...gamesForThisWeek].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
       const thisTbLocked = thisTbGame ? isGameLocked(thisTbGame, gamesForThisWeek, settings.lockPolicy, now) : false;
       const maskedTb =
         thisTbLocked || isActiveClinchingContender
@@ -368,7 +370,7 @@ export async function GET(
       let maskedElim: string | undefined = undefined;
       if (p.eliminatorPick) {
         const elimGame = gamesForThisWeek.find(
-          (g: any) => g.homeTeam.id === p.eliminatorPick || g.awayTeam.id === p.eliminatorPick
+          (g) => g.homeTeam.id === p.eliminatorPick || g.awayTeam.id === p.eliminatorPick
         );
         if (elimGame && isGameLocked(elimGame, gamesForThisWeek, settings.lockPolicy, now)) {
           maskedElim = p.eliminatorPick;
@@ -387,7 +389,7 @@ export async function GET(
 
     const isSeasonOver =
       settings.currentWeek > 18 ||
-      (settings.currentWeek === 18 && gamesByWeek[18]?.every((g: any) => g.status.completed));
+      (settings.currentWeek === 18 && gamesByWeek[18]?.every((g) => g.status.completed));
 
     // Calculate weekly results and standings using raw picks for accurate scoring
     const weeklyResults = calculateWeeklyResults(
@@ -440,7 +442,7 @@ export async function GET(
       (p) => p.userId === caller.uid && p.week === activeWeek
     );
 
-    let overrideLogs: any[] = [];
+    let overrideLogs: DocumentData[] = [];
     const paidMembers: Record<string, boolean> = {};
     const callerMembership = memSnap.docs.find((d) => d.data().userId === caller.uid)?.data();
     const currentUserPaid = callerMembership?.paid === true;
@@ -528,7 +530,7 @@ export async function GET(
       payoutRecords: isCommissioner ? league.payoutRecords || {} : undefined,
       currentUserPaid: isGuest ? undefined : currentUserPaid,
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }
@@ -572,7 +574,7 @@ export async function PUT(
       "pastChampions",
     ];
 
-    const sanitizedUpdates: Record<string, any> = {};
+    const sanitizedUpdates: Record<string, unknown> = {};
     for (const key of allowedFields) {
       if (!(key in body)) continue;
       const value = body[key];
@@ -674,7 +676,7 @@ export async function PUT(
           if (!Array.isArray(value) || value.length > 50) {
             throw new HttpError(400, "pastChampions must be an array of at most 50 entries");
           }
-          const cleaned = value.map((entry: any) => {
+          const cleaned = value.map((entry) => {
             const seasonYear = Number(entry?.seasonYear);
             if (!Number.isInteger(seasonYear) || seasonYear < 1990 || seasonYear > 2100) {
               throw new HttpError(400, "Invalid champion seasonYear");
@@ -683,7 +685,7 @@ export async function PUT(
             if (!userName || userName.length > 50) {
               throw new HttpError(400, "Champion userName must be 1-50 characters");
             }
-            const item: Record<string, any> = { seasonYear, userName };
+            const item: PastSeasonChampion = { seasonYear, userName };
             if (typeof entry?.userId === "string" && entry.userId.trim()) {
               item.userId = entry.userId.trim().slice(0, 64);
             }
@@ -699,7 +701,7 @@ export async function PUT(
             }
             return item;
           });
-          cleaned.sort((a: any, b: any) => b.seasonYear - a.seasonYear);
+          cleaned.sort((a, b) => b.seasonYear - a.seasonYear);
           sanitizedUpdates[key] = cleaned;
           break;
         }
@@ -731,9 +733,9 @@ export async function PUT(
     }
 
     const publicSettings = { ...newSettings };
-    delete (publicSettings as any).leaguePassword;
+    delete (publicSettings as { leaguePassword?: unknown }).leaguePassword;
     return NextResponse.json({ success: true, settings: { ...publicSettings, hasPassword: !!newSettings.leaguePassword } });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }
@@ -774,7 +776,7 @@ export async function DELETE(
     await leagueRef.delete();
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

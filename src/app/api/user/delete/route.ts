@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     // 2. Delete user from Firebase Auth
     try {
       await adminAuth.deleteUser(userId);
-    } catch (authErr: any) {
+    } catch (authErr) {
       console.warn("Firebase Auth delete warning:", authErr);
     }
 
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
       success: true,
       message: "Account permanently deleted.",
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

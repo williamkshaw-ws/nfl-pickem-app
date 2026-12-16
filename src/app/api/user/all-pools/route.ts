@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { DocumentData } from "firebase-admin/firestore";
 import { adminDb, requireUser, HttpError } from "@/lib/server-auth";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
           });
         }
 
-        const results: any[] = [];
+        const results: DocumentData[] = [];
         const seen = new Set<string>();
         for (const { data, leagueId } of rawEntries) {
           if (seen.has(leagueId)) continue;
@@ -72,7 +73,7 @@ export async function GET(request: Request) {
           db.collection("squares_memberships").where("userId", "==", caller.uid).get(),
         ]);
 
-        const map = new Map<string, any>();
+        const map = new Map<string, DocumentData>();
 
         // Created pools
         createdSnap.docs.forEach((doc) => {
@@ -182,7 +183,7 @@ export async function GET(request: Request) {
           });
         }
 
-        const poolsMap = new Map<string, any>();
+        const poolsMap = new Map<string, DocumentData>();
         for (const mData of rawMemberships) {
           const poolId = String(mData.poolId);
           if (poolsMap.has(poolId)) continue;

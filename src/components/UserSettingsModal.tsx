@@ -29,6 +29,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { authFetch } from "@/lib/api-client";
+import type { AppError } from "@/lib/errors";
 
 interface UserSettingsModalProps {
   isOpen: boolean;
@@ -121,6 +122,7 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       if (user) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- fills the form each time the modal opens
         setName(user.name || "");
         setUsername(user.username || "");
         setVenmoHandle(user.venmoHandle || "");
@@ -223,7 +225,8 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
       showToast("Profile changes saved successfully!", "success");
       await refreshUser();
       if (onProfileUpdated) onProfileUpdated();
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       setProfileMessage({ type: "error", text: err.message || "Failed to update profile." });
     } finally {
       setProfileSaving(false);
@@ -262,7 +265,8 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
       showToast("Password updated successfully!", "success");
       setNewPassword("");
       setConfirmPassword("");
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       if (err.code === "auth/requires-recent-login") {
         setPasswordMessage({
           type: "error",
@@ -328,7 +332,8 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
       }
       await signOut(auth);
       window.location.href = "/";
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password") {
         setDeleteError("Incorrect password. Please verify your password and try again.");
       } else {

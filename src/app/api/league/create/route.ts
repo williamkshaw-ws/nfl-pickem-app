@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     await batch.commit();
 
     return NextResponse.json({ success: true, leagueId });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

@@ -34,7 +34,7 @@ export async function requireUser(request: Request, options: { checkRevoked?: bo
       uid: decoded.uid,
       email: decoded.email,
       emailVerified: !!decoded.email_verified,
-      authTime: typeof (decoded as any).auth_time === "number" ? (decoded as any).auth_time : 0,
+      authTime: typeof decoded.auth_time === "number" ? decoded.auth_time : 0,
     };
   } catch {
     throw new HttpError(401, "Invalid or expired session");
@@ -95,13 +95,16 @@ export function escapeHtml(s: string) {
   );
 }
 
+/** The parts of a game the lock checks read. */
+type LockableGame = { date: string; status?: { completed?: boolean; state?: string } };
+
 /** A game is locked once it has kicked off (or is live/final). */
-export function isGameStarted(game: any, now = Date.now()) {
-  return !!game?.status?.completed || game?.status?.state === "in" || new Date(game?.date).getTime() <= now;
+export function isGameStarted(game: LockableGame | undefined, now = Date.now()) {
+  return !!game?.status?.completed || game?.status?.state === "in" || new Date(game?.date as string).getTime() <= now;
 }
 
 /** Applies the league's lock policy (game/day/week) to decide if a game is locked. */
-export function isGameLocked(game: any, weekGames: any[], lockPolicy: string, now = Date.now()) {
+export function isGameLocked(game: LockableGame, weekGames: LockableGame[], lockPolicy: string, now = Date.now()) {
   if (isGameStarted(game, now)) return true;
   if (lockPolicy === "week") {
     const first = Math.min(...weekGames.map((g) => new Date(g.date).getTime()));

@@ -192,6 +192,8 @@ function installFetch() {
 // Minimal Firestore fake
 // ---------------------------------------------------------------------------
 
+// The fake stores arbitrary Firestore documents, which tests read back loosely.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type DocData = Record<string, any>;
 function fakeDb(collections: Record<string, Record<string, DocData>>) {
   const snap = (col: string, id: string) => {
@@ -209,7 +211,7 @@ function fakeDb(collections: Record<string, Record<string, DocData>>) {
   const query = (col: string, field: string, value: unknown) => {
     const ids = Object.keys(collections[col] || {}).filter((id) => collections[col][id][field] === value);
     const docs = ids.map((id) => snap(col, id));
-    const result = { docs, empty: docs.length === 0, forEach: (fn: (d: any) => void) => docs.forEach(fn) };
+    const result = { docs, empty: docs.length === 0, forEach: (fn: (d: (typeof docs)[number]) => void) => docs.forEach(fn) };
     return { get: async () => result, limit: () => ({ get: async () => result }) };
   };
   return {

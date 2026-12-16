@@ -67,7 +67,7 @@ export async function POST(
       leftLeague: true,
       deletedLeague: leagueDeleted,
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

@@ -122,7 +122,7 @@ export async function POST(
         (skipped ? ` (${skipped} without an email on file)` : "") +
         (failed ? ` — ${failed} failed to send` : ""),
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

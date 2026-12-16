@@ -2,6 +2,7 @@
 
 import React, { useEffect } from "react";
 import { Trash2, Mail, Loader2, AlertCircle, HelpCircle, X, AlertTriangle, ShieldAlert } from "lucide-react";
+import type { OverrideLogEntry } from "@/types/nfl";
 
 function useLockBodyScroll() {
   useEffect(() => {
@@ -346,7 +347,7 @@ export function ConfirmSettingsChangeModal({
 }
 
 interface OverrideAuditModalProps {
-  logs: any[];
+  logs: OverrideLogEntry[];
   users: { id: string; name: string }[];
   onClose: () => void;
 }
@@ -396,7 +397,7 @@ export function OverrideAuditModal({ logs, users, onClose }: OverrideAuditModalP
         </div>
 
         <div className="divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
-          {logs.map((log: any) => {
+          {logs.map((log) => {
             const targetUser = users.find((u) => u.id === log.targetUserId);
             const targetName = targetUser?.name || "Player";
             const dateStr = new Date(log.timestamp).toLocaleString("en-US", {

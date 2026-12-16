@@ -7,7 +7,6 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Trophy,
-  Shield,
   CheckCircle2,
   ArrowRight,
   Sparkles,
@@ -20,9 +19,6 @@ import {
   Printer,
   X,
   XCircle,
-  PlusCircle,
-  Clock,
-  Grid,
   Target,
   ChevronDown,
   LogIn,
@@ -43,6 +39,7 @@ import { useUserAllPools } from "@/lib/useUserAllPools";
 import { extractSquaresCode } from "@/lib/squares-validation";
 import { OAuthButtons } from "@/components/OAuthButtons";
 import { prefetchLeagueIntoCache } from "@/lib/api-client";
+import type { AppError } from "@/lib/errors";
 
 const UserSettingsModal = dynamic(
   () => import("@/components/UserSettingsModal").then((m) => m.UserSettingsModal),
@@ -146,7 +143,6 @@ export function LandingPage() {
     }
     return pickemPools[0] || bracketPools[0] || squaresPools[0] || null;
   }, [user, pickemPools, bracketPools, squaresPools]);
-  const [inviteCode, setInviteCode] = useState("");
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [modalCode, setModalCode] = useState("");
   const [modalPassword, setModalPassword] = useState("");
@@ -203,6 +199,7 @@ export function LandingPage() {
       try {
         const pending = localStorage.getItem("pending_join_code");
         if (pending && !prefilledJoinCode && !loginManualJoinCode) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state (URL or localStorage) after hydration
           setPrefilledJoinCode(pending);
         }
       } catch {}
@@ -305,6 +302,7 @@ export function LandingPage() {
     const clean = extractSquaresCode(modalCode);
     if (modalResolveTimerRef.current) clearTimeout(modalResolveTimerRef.current);
     if (!clean || clean.length < 3) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- resets local state when its input changes
       setModalResolved(null);
       setIsModalResolving(false);
       return;
@@ -331,6 +329,7 @@ export function LandingPage() {
     const clean = extractSquaresCode(heroCode);
     if (heroResolveTimerRef.current) clearTimeout(heroResolveTimerRef.current);
     if (!clean || clean.length < 3) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- resets local state when its input changes
       setHeroResolved(null);
       setIsHeroResolving(false);
       return;
@@ -361,16 +360,6 @@ export function LandingPage() {
     }
     setCreatePoolType(defaultType);
     setShowCreateModal(true);
-  };
-
-  const handleQuickJoin = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = inviteCode.trim().toUpperCase();
-    if (clean.length > 0) {
-      setModalCode(clean);
-    }
-    setModalError("");
-    setShowJoinModal(true);
   };
 
   const handleModalSubmit = (action: "register" | "login") => {
@@ -648,7 +637,8 @@ export function LandingPage() {
       }
 
       window.location.href = "/";
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       if (err.code === "auth/user-disabled") {
         setLoginError("This account has been disabled.");
       } else if (
@@ -697,7 +687,8 @@ export function LandingPage() {
 
       await sendPasswordResetEmail(auth, email);
       setLoginResetMessage(`Password reset link sent to ${email}! Check your inbox.`);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       setLoginError(err.message ? err.message.replace("Firebase: ", "") : "Failed to send reset email.");
     } finally {
       setLoginResetSending(false);

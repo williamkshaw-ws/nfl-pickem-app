@@ -114,6 +114,7 @@ export function WeeklyPicks({
       }
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restores saved picks and any local draft
     setSelectedPicks(basePicks);
     setHomeScoreInput(baseHome);
     setAwayScoreInput(baseAway);

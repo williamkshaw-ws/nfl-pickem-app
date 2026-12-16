@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { User, LeagueSettings } from "@/types/nfl";
 import {
   RefreshCw,
@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
-  PlusCircle,
   LogIn,
   UserPlus,
   Loader2,
@@ -32,7 +31,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { authFetch } from "@/lib/api-client";
 import { GameSwitcherDropdown } from "@/components/GameSwitcherDropdown";
-import { FootballIcon } from "@/components/FootballIcon";
+import type { AppError } from "@/lib/errors";
 
 const UserSettingsModal = dynamic(
   () => import("@/components/UserSettingsModal").then((m) => m.UserSettingsModal),
@@ -50,7 +49,7 @@ interface HeaderProps {
   onSyncEspn?: (week?: number) => void | Promise<void>;
   isSyncing?: boolean;
   lastUpdatedAt?: number | null;
-  currentTime?: number;
+  currentTime: number;
 }
 
 function formatLastUpdated(timestamp: number | null | undefined, now: number): string | null {
@@ -82,7 +81,7 @@ export function Header({
   lastUpdatedAt,
   currentTime,
 }: HeaderProps) {
-  const lastUpdatedLabel = formatLastUpdated(lastUpdatedAt, currentTime ?? Date.now());
+  const lastUpdatedLabel = formatLastUpdated(lastUpdatedAt, currentTime);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -91,8 +90,8 @@ export function Header({
   const { setTheme, resolvedTheme } = useTheme();
   const router = useRouter();
 
-  const [memberships, setMemberships] = useState<LeagueMembership[]>([]);
-  const [loadingLeagues, setLoadingLeagues] = useState(false);
+  const [, setMemberships] = useState<LeagueMembership[]>([]);
+  const [, setLoadingLeagues] = useState(false);
   const [leagueToLeave, setLeagueToLeave] = useState<LeagueMembership | null>(null);
   const [leaving, setLeaving] = useState(false);
   
@@ -120,6 +119,7 @@ export function Header({
 
   useEffect(() => {
     if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears memberships when the user signs out
       setMemberships([]);
       return;
     }
@@ -207,7 +207,8 @@ export function Header({
         setLeagueToLeave(null);
         setLeaving(false);
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       setAlertModal({
         title: "Leave League Failed",
@@ -245,7 +246,8 @@ export function Header({
       }
       router.push(`/league/${data.leagueId}`);
       window.location.href = `/league/${data.leagueId}`;
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       setCreateError(err.message || "Failed to create league");
     } finally {
@@ -282,7 +284,8 @@ export function Header({
       }
       router.push(`/league/${data.leagueId}`);
       window.location.href = `/league/${data.leagueId}`;
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       setJoinError(err.message || "Failed to join league.");
     } finally {

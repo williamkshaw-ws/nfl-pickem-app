@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect } from "react";
-import Link from "next/link";
 import { AlertCircle, RefreshCw } from "lucide-react";
 
 export default function GlobalError({

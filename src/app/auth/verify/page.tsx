@@ -6,6 +6,7 @@ import { auth } from "@/lib/firebase";
 import { applyActionCode, signInWithEmailAndPassword } from "firebase/auth";
 import { CheckCircle2, Loader2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
+import type { AppError } from "@/lib/errors";
 
 function VerifyHandler() {
   const searchParams = useSearchParams();
@@ -25,6 +26,7 @@ function VerifyHandler() {
 
   useEffect(() => {
     if (!oobCode) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reports a missing code from the URL
       setError("Invalid or missing verification code.");
       setVerifying(false);
       return;
@@ -65,7 +67,8 @@ function VerifyHandler() {
       } else {
         window.location.href = "/";
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       if (err.code === "auth/invalid-credential" || err.code === "auth/user-not-found" || err.code === "auth/wrong-password") {
         setLoginError("Invalid email or password. Please try again.");
       } else {

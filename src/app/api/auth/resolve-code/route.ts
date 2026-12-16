@@ -136,7 +136,7 @@ export async function POST(request: Request) {
       found: false,
       error: "No league or squares board found with that code",
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

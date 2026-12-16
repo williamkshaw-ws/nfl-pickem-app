@@ -84,7 +84,7 @@ export async function POST(
       message: "Commissioner role successfully transferred",
       newCommissionerId,
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Image from "next/image";
 
 interface TeamLogoProps {
@@ -87,10 +87,13 @@ export function TeamLogo({
   const [imgSrc, setImgSrc] = useState<string>(() => resolveNflOfficialLogo(alt, src));
   const [hasError, setHasError] = useState<boolean>(false);
 
-  useEffect(() => {
+  // Reset when the team changes (React's "adjust state during render" pattern)
+  const [prevLogoKey, setPrevLogoKey] = useState({ src, alt });
+  if (prevLogoKey.src !== src || prevLogoKey.alt !== alt) {
+    setPrevLogoKey({ src, alt });
     setImgSrc(resolveNflOfficialLogo(alt, src));
     setHasError(false);
-  }, [src, alt]);
+  }
 
   if (isHidden) {
     return null;

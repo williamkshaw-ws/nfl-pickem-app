@@ -1,7 +1,7 @@
-import { Game, User, UserPicks, Team, TiebreakerPrediction, isPickCorrect } from "@/types/nfl";
+import { Game, ScoringUser, UserPicks, Team, TiebreakerPrediction, isPickCorrect } from "@/types/nfl";
 
 export interface ContenderScenario {
-  user: User;
+  user: ScoringUser;
   preWins: number;
   pickTeamId?: string;
   pickedTeam?: Team;
@@ -16,12 +16,12 @@ export interface ContenderScenario {
 }
 
 export interface SimulatedResult {
-  winner: User;
+  winner: ScoringUser;
   isTie: boolean;
-  coWinners?: User[];
+  coWinners?: ScoringUser[];
   explanation: string;
   rankedContenders: Array<{
-    user: User;
+    user: ScoringUser;
     finalWins: number;
     tier1Diff?: number;
     tier2Diff?: number;
@@ -64,7 +64,7 @@ export function isClinchingEligibleTiming(activeWeek: number): boolean {
  */
 export function computeClinchingAnalysis(
   games: Game[],
-  users: User[],
+  users: ScoringUser[],
   allPicks: UserPicks[],
   activeWeek: number,
   forceEligibleDay = false

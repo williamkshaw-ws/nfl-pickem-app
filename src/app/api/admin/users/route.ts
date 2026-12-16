@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { DocumentData } from "firebase-admin/firestore";
 import { requireAdminSession } from "@/lib/admin-auth";
 import { adminAuth } from "@/lib/firebase-admin";
 import { adminDb, errorResponse } from "@/lib/server-auth";
@@ -235,7 +236,7 @@ export async function GET(request: Request) {
     }
 
     // Build Firestore users lookup
-    const firestoreUsersMap: Record<string, any> = {};
+    const firestoreUsersMap: Record<string, DocumentData> = {};
     firestoreUsersSnap.forEach((doc) => {
       firestoreUsersMap[doc.id] = doc.data();
     });

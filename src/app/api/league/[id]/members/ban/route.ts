@@ -61,7 +61,7 @@ export async function POST(
     await batch.commit();
 
     return NextResponse.json({ success: true, banned: true });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

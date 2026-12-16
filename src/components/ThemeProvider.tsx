@@ -23,6 +23,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const saved = localStorage.getItem("app_theme") as Theme | null;
     if (saved && (saved === "light" || saved === "dark" || saved === "system")) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state (URL or localStorage) after hydration
       setThemeState(saved);
     }
   }, []);

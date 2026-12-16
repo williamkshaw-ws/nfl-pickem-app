@@ -105,7 +105,7 @@ export async function POST(request: Request) {
         username: cleanUsername,
       },
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

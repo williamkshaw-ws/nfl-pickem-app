@@ -14,6 +14,7 @@ import {
   LeagueSettings,
   TiebreakerPrediction,
   EliminatorStatus,
+  type OverrideLogEntry,
 } from "@/types/nfl";
 import { Header } from "@/components/Header";
 import { NavigationTabs, TabType } from "@/components/NavigationTabs";
@@ -36,6 +37,7 @@ import { authFetch } from "@/lib/api-client";
 import { getPayoutConfig, formatMoney, describeDues, buildVenmoPayUrl } from "@/lib/payouts";
 import { calculateWeeklyResults, resolveEffectiveAutoPickPolicy } from "@/lib/scoring";
 import { firstKickoffOfGameDay } from "@/lib/game-lock";
+import type { AppError } from "@/lib/errors";
 
 const UserSettingsModal = dynamic(
   () => import("@/components/UserSettingsModal").then((m) => m.UserSettingsModal),
@@ -59,7 +61,7 @@ interface LeagueApiResponse {
   isSeasonOver?: boolean;
   isCommissioner?: boolean;
   isGuest?: boolean;
-  overrideLogs?: any[];
+  overrideLogs?: OverrideLogEntry[];
   paidMembers?: Record<string, boolean>;
   payoutRecords?: Record<string, { paidOut: boolean; paidAt?: string | null }>;
   currentUserPaid?: boolean;
@@ -251,6 +253,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
 
   useEffect(() => {
     if (authLoading) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API on mount; the fetch sets loading state
     loadLeagueData(hasUrlWeek ? activeWeek : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, loadLeagueData]);
@@ -285,6 +288,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
   // Default guest visitors to the Season Standings tab
   useEffect(() => {
     if (!authLoading && !user && activeTab === "picks") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- guests have no picks tab, but can still switch tabs
       setActiveTab("season");
     }
   }, [authLoading, user, activeTab]);
@@ -296,7 +300,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
     const games = data?.gamesByWeek[activeWeek] || [];
     const now = Date.now();
     const hasLiveGames = games.some(
-      (g: any) =>
+      (g) =>
         g.status?.state === "in" ||
         (!g.status?.completed &&
           now >= new Date(g.date).getTime() &&
@@ -431,7 +435,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
       if (!res.ok) throw new Error(json.error || "Failed to sync scores");
       await loadLeagueData(activeWeek);
       showToast(json.message || "Scores synced from ESPN!");
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       showToast(err.message || "Failed to sync scores with ESPN");
     } finally {
@@ -484,7 +489,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
       } else {
         showToast(`✓ Picks locked in at ${timeStr}`);
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       showToast(err.message || "Failed to save picks");
     }
@@ -503,7 +509,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
         ? new Date(res.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })
         : new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
       showToast(`✓ Commissioner override saved at ${timeStr}!`);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       showToast(err.message || "Failed to override pick");
     }
@@ -521,7 +528,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
       }
       await loadLeagueData(activeWeek);
       showToast("Settings updated successfully!");
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       showToast(err.message || "Failed to update settings");
     }
@@ -551,7 +559,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
       } catch {}
       showToast("Joined league successfully!");
       await loadLeagueData(activeWeek);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       setJoinError(err.message || "Failed to join league");
     } finally {
       setIsJoining(false);
@@ -582,7 +591,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
       }
       const targetUser = data?.users.find((u) => u.id === targetUserId);
       showToast(`✓ Marked ${targetUser?.name || "Player"} as ${newPaid ? "Paid" : "Unpaid"}`);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error("Toggle paid error:", err);
       showToast(err.message || "Failed to update payment status");
       await loadLeagueData(activeWeek); // Revert on failure
@@ -615,7 +625,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
         throw new Error(errJson.error || "Failed to update payout record");
       }
       showToast(newPaidOut ? "✓ Prize marked as Paid Out" : "Prize marked as Pending");
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error("Toggle payout error:", err);
       showToast(err.message || "Failed to update payout record");
       await loadLeagueData(activeWeek);
@@ -632,7 +643,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
         throw new Error(json.error || "Failed to send dues reminders");
       }
       showToast(json.message || "Dues reminder emails sent!");
-    } catch (err: any) {
+    } catch (err) {
       console.error("Nudge unpaid error:", err);
       throw err;
     }
@@ -674,7 +685,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
       showToast("Commissioner role successfully transferred!");
       await loadLeagueData(activeWeek);
       setActiveTab("picks");
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       throw err;
     }
@@ -923,11 +934,11 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
   }
 
   const isCommissioner = Boolean(user && (data.isCommissioner || data.settings.commissionerId === user.id));
-  const isMember = Boolean(user && data.users?.some((u: any) => u.id === user.id));
+  const isMember = Boolean(user && data.users?.some((u) => u.id === user.id));
   const isSurvivorOnly = data.settings.pickemEnabled === false;
   const usedEliminatorTeams = (data.allPicks || [])
-    .filter((p: any) => user && p.userId === user.id && p.week !== activeWeek && p.eliminatorPick)
-    .map((p: any) => p.eliminatorPick as string);
+    .filter((p) => user && p.userId === user.id && p.week !== activeWeek && p.eliminatorPick)
+    .map((p) => p.eliminatorPick as string);
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -1117,8 +1128,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
                   currentUser={{
                     id: user.id,
                     name: user.name,
-                    avatarColor: data.users?.find((u: any) => u.id === user.id)?.avatarColor || user.avatarColor || "bg-emerald-600"
-                  } as any}
+                    avatarColor: data.users?.find((u) => u.id === user.id)?.avatarColor || user.avatarColor || "bg-emerald-600"
+                  } as User}
                   existingPicks={data.activeUserPicks}
                   lockPolicy={data.settings.lockPolicy}
                   eliminatorEnabled={data.settings.eliminatorEnabled}

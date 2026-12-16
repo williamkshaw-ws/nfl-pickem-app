@@ -38,7 +38,7 @@ export async function POST(
         ? `Successfully synced latest Week ${targetWeek} scores from ESPN!`
         : `ESPN API reached: no newer live updates for Week ${targetWeek}. Current scores are up to date.`,
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

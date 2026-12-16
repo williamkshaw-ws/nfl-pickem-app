@@ -9,6 +9,7 @@ import { Eye, EyeOff, X, Sparkles, ArrowRight } from "lucide-react";
 import { extractSquaresCode } from "@/lib/squares-validation";
 import { OAuthButtons, OAuthSignInResult } from "@/components/OAuthButtons";
 import { CompleteOAuthProfileModal } from "@/components/CompleteOAuthProfileModal";
+import type { AppError } from "@/lib/errors";
 
 export default function Register() {
   const router = useRouter();
@@ -34,6 +35,7 @@ export default function Register() {
       const params = new URLSearchParams(window.location.search);
       const redirect = params.get("redirect");
       if (redirect && redirect.startsWith("/")) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state (URL or localStorage) after hydration
         setRedirectParam(redirect);
       }
       const code = params.get("join") || localStorage.getItem("pending_join_code");
@@ -164,7 +166,8 @@ export default function Register() {
         throw new Error("Failed to send verification email. Please try again.");
       }
       setSentVerification(true);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       if (err.code === "auth/email-already-in-use") {
         setError("This email is already registered. Please log in instead.");
       } else if (err.code === "auth/invalid-email") {

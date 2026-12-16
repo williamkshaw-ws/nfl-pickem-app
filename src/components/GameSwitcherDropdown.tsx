@@ -4,10 +4,11 @@ import React, { useState, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Trophy, ChevronDown, Check, Grid, Shield, Loader2, LogIn, PlusCircle, LogOut } from "lucide-react";
+import { Trophy, ChevronDown, Grid, Shield, Loader2, LogIn, PlusCircle, LogOut } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useUserAllPools, UnifiedPoolItem } from "@/lib/useUserAllPools";
 import { FootballIcon } from "@/components/FootballIcon";
+import { useHasMounted } from "@/lib/useHasMounted";
 
 const PoolLeaveModal = dynamic(
   () => import("@/components/PoolLeaveModal").then((m) => m.PoolLeaveModal),
@@ -75,7 +76,7 @@ export function GameSwitcherDropdown({
 }: GameSwitcherDropdownProps) {
   const { user } = useAuth();
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHasMounted();
   const [isOpen, setIsOpen] = useState(false);
   const [currentQueryId, setCurrentQueryId] = useState<string>("");
   const [poolToLeave, setPoolToLeave] = useState<UnifiedPoolItem | null>(null);
@@ -90,14 +91,12 @@ export function GameSwitcherDropdown({
     refetch,
   } = useUserAllPools();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Sync current query param when dropdown opens or pathname changes
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state (URL or localStorage) after hydration
       setCurrentQueryId(params.get("id") || params.get("code") || "");
     }
   }, [isOpen, pathname]);

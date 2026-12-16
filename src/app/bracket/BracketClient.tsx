@@ -28,13 +28,7 @@ import {
   SlidersHorizontal,
   Lock,
   LogOut,
-  Check,
-  Copy,
-  Share2,
   Plus,
-  PlusCircle,
-  Shield,
-  ExternalLink,
   CreditCard,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -70,7 +64,6 @@ import {
   resolveBracketMatchups,
   calculateBracketScore,
   extractActualWinners,
-  TEAM_BY_ABBR,
   buildTeamMapFromSeeds,
   AFC_SEEDS,
   NFC_SEEDS,
@@ -85,8 +78,9 @@ import {
   GAME_ROUNDS,
   calculateTotalBracketPoints,
   calculateChampionConsensus,
-  ChampionConsensusItem,
 } from "@/lib/playoff-bracket";
+import type { AppError } from "@/lib/errors";
+import { useHasMounted } from "@/lib/useHasMounted";
 
 const STORAGE_PICKS_KEY = "pocketpicks_bracket_picks_v3";
 const STORAGE_TIEBREAKER_KEY = "pocketpicks_bracket_tb_v3";
@@ -97,10 +91,7 @@ function BracketApp() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useHasMounted();
 
   // Pool state
   const rawIdParam = searchParams.get("id");
@@ -118,12 +109,11 @@ function BracketApp() {
   const [poolsFetched, setPoolsFetched] = useState(false);
   const [loadingPool, setLoadingPool] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
-  const [userRole, setUserRole] = useState<"commissioner" | "member" | "viewer">("viewer");
+  const [, setUserRole] = useState<"commissioner" | "member" | "viewer">("viewer");
 
   // Dropdown menus
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
 
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -668,10 +658,6 @@ function BracketApp() {
     debouncedSavePicksToBackend(picks, nextTb, 600);
   };
 
-  const handleTiebreakerBlur = () => {
-    // Keep inputs empty if left empty
-  };
-
   // Save custom round point values handler (commissioner only)
   const handleSaveScoring = async () => {
     if (!poolId || !user || !isOwner) return;
@@ -737,7 +723,8 @@ function BracketApp() {
       setCreatePoolName("");
       showToast(`Created bracket pool: ${data.name || data.poolId}`);
       router.push(`/bracket?id=${encodeURIComponent(data.poolId)}`);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       showToast(err.message || "Failed to create bracket pool");
     } finally {
       setCreatingPool(false);
@@ -776,7 +763,8 @@ function BracketApp() {
       setJoinPoolCode("");
       showToast(`Joined bracket pool: ${data.name || data.poolId}`);
       router.push(`/bracket?id=${encodeURIComponent(data.poolId)}`);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       setJoinError(err.message || "Failed to join bracket pool");
     } finally {
       setJoiningPool(false);
@@ -809,7 +797,8 @@ function BracketApp() {
       } else {
         router.push("/bracket");
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       showToast(err.message || "Failed to delete bracket pool");
     } finally {
       setDeletingPool(false);
@@ -842,25 +831,13 @@ function BracketApp() {
       } else {
         router.push("/bracket");
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       showToast(err.message || "Failed to leave bracket pool");
     } finally {
       setLeavingPool(false);
     }
   };
-
-  // Copy bracket code to clipboard
-  const handleCopyCode = useCallback(() => {
-    if (!poolId) return;
-    const cleanCode = (poolData?.joinCode || poolId).toUpperCase();
-
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(cleanCode);
-      setCopiedCode(true);
-      showToast(`Copied bracket code: ${cleanCode}`);
-      setTimeout(() => setCopiedCode(false), 2000);
-    }
-  }, [poolId, poolData, showToast]);
 
   // Clear user picks and Super Bowl score prediction via modal
   const handleConfirmClearPicks = () => {

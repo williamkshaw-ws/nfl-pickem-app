@@ -1,7 +1,7 @@
 import { TeamLogo } from "./TeamLogo";
 
 import React from "react";
-import { User, EliminatorStatus } from "@/types/nfl";
+import { User, EliminatorStatus, type LeagueSettings } from "@/types/nfl";
 import { Skull, Trophy, Check, X } from "lucide-react";
 
 interface EliminatorPoolProps {
@@ -10,7 +10,7 @@ interface EliminatorPoolProps {
   activeWeek?: number;
   availableWeeks?: number[];
   currentUserId?: string;
-  settings?: any;
+  settings?: Partial<LeagueSettings>;
 }
 
 export function EliminatorPool({

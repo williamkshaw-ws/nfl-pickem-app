@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser, adminDb, HttpError } from "@/lib/server-auth";
-import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { extractBracketCode } from "@/lib/playoff-bracket";
 
 export async function POST(
@@ -9,7 +9,6 @@ export async function POST(
 ) {
   try {
     const caller = await requireUser(request);
-    const ip = getClientIp(request);
     enforceRateLimit(`bracket_leave:${caller.uid}`, 30, 60_000);
 
     const { id } = await params;

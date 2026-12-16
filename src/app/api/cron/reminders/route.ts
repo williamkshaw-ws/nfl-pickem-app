@@ -56,7 +56,7 @@ async function handleReminders(req: Request) {
     });
 
     return NextResponse.json(result);
-  } catch (err: any) {
+  } catch (err) {
     console.error("Error running kickoff reminders:", err);
     return NextResponse.json(
       {

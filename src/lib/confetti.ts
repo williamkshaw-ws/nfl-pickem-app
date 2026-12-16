@@ -1,5 +1,8 @@
 import confetti from "canvas-confetti";
 
+/** Some bundlers hand back the CommonJS module object instead of the function. */
+type ConfettiModule = typeof confetti & { default?: typeof confetti };
+
 let mainThreadConfetti: ReturnType<typeof confetti.create> | null = null;
 
 function getMainThreadConfetti() {
@@ -9,10 +12,11 @@ function getMainThreadConfetti() {
       const createFn =
         typeof confetti.create === "function"
           ? confetti.create
-          : (confetti as any)?.default?.create;
+          : (confetti as ConfettiModule)?.default?.create;
 
       if (typeof createFn === "function") {
-        mainThreadConfetti = createFn(null, {
+        // No canvas: canvas-confetti draws on its own full-screen canvas.
+        mainThreadConfetti = createFn(null as unknown as HTMLCanvasElement, {
           resize: true,
           useWorker: false,
           disableForReducedMotion: false,
@@ -91,12 +95,11 @@ function launchDomConfetti() {
 export function fireCelebrationConfetti() {
   if (typeof window === "undefined") return;
 
-  let canvasSucceeded = false;
   const cannon = getMainThreadConfetti();
 
   const confettiFn =
     cannon ||
-    (typeof confetti === "function" ? confetti : (confetti as any)?.default);
+    (typeof confetti === "function" ? confetti : (confetti as ConfettiModule)?.default);
 
   if (typeof confettiFn === "function") {
     try {
@@ -109,7 +112,6 @@ export function fireCelebrationConfetti() {
         disableForReducedMotion: false,
         colors: ["#10b981", "#f59e0b", "#6366f1", "#ec4899", "#3b82f6", "#14b8a6", "#fbbf24"],
       });
-      canvasSucceeded = true;
 
       // 2. Left and right cannons with a slight staggered delay
       setTimeout(() => {
@@ -136,7 +138,6 @@ export function fireCelebrationConfetti() {
       }, 180);
     } catch (err) {
       console.warn("Canvas confetti execution error:", err);
-      canvasSucceeded = false;
     }
   }
 

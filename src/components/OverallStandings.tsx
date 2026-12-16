@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { SeasonPlayerStanding, PastSeasonChampion } from "@/types/nfl";
+import { SeasonPlayerStanding, PastSeasonChampion, type LeagueSettings } from "@/types/nfl";
 import { getPlayerChampionships } from "@/lib/champions";
 import { ChampionBadge } from "./ChampionBadge";
 import {
@@ -19,7 +19,7 @@ interface OverallStandingsProps {
   seasonYear: number;
   currentUserId?: string;
   isSeasonOver?: boolean;
-  settings?: any;
+  settings?: Partial<LeagueSettings>;
 }
 
 interface StandingRow extends SeasonPlayerStanding {

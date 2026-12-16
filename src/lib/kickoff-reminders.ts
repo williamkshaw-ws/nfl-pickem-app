@@ -2,7 +2,9 @@ import { adminDb } from "@/lib/server-auth";
 import { Resend } from "resend";
 import { getDatabase, detectCurrentWeek, stripOddsFromGames } from "@/lib/storage";
 import { fetchEspnWeekGames } from "@/lib/espn";
+import type { Game, UserPicks } from "@/types/nfl";
 import { calculateSurvivorStatus, SurvivorUserStatus } from "@/lib/scoring";
+import type { AppError } from "@/lib/errors";
 
 function getResendClient() {
   return new Resend(process.env.RESEND_API_KEY);
@@ -66,7 +68,7 @@ export async function processKickoffReminders({
   const isPlaceholder =
     weekGames.length === 0 ||
     weekGames.some(
-      (g: any) =>
+      (g) =>
         g.homeTeam?.abbreviation === "TBD" ||
         String(g.id).startsWith("placeholder") ||
         /^w\d+-g\d+$/.test(String(g.id))
@@ -94,15 +96,15 @@ export async function processKickoffReminders({
   }
 
   const totalGames = weekGames.length;
-  const validGameIds = new Set(weekGames.map((g: any) => String(g.id)));
+  const validGameIds = new Set(weekGames.map((g) => String(g.id)));
   const validTeamIds = new Set<string>();
-  for (const g of weekGames as any[]) {
+  for (const g of weekGames as Game[]) {
     if (g?.homeTeam?.id) validTeamIds.add(String(g.homeTeam.id));
     if (g?.awayTeam?.id) validTeamIds.add(String(g.awayTeam.id));
   }
 
   // Load full system_nfl_games once so Survivor status checks across prior weeks stay accurate
-  const effectiveGamesByWeek: Record<number, any[]> = { ...gamesByWeek };
+  const effectiveGamesByWeek: Record<number, Game[]> = { ...gamesByWeek };
   const sysGamesSnap = await db.collection("system_nfl_games").get().catch(() => null);
   if (sysGamesSnap) {
     sysGamesSnap.forEach((doc) => {
@@ -168,7 +170,7 @@ export async function processKickoffReminders({
       const memberUsers = leagueMemSnap.docs
         .map((d) => ({ id: d.data().userId as string }))
         .filter((u) => Boolean(u.id));
-      const rawPicks = leaguePicksSnap.docs.map((d) => d.data());
+      const rawPicks = leaguePicksSnap.docs.map((d) => d.data() as UserPicks);
 
       survivorStatuses = calculateSurvivorStatus(
         effectiveGamesByWeek,
@@ -198,7 +200,7 @@ export async function processKickoffReminders({
 
   // Find first kickoff of the week (could be Wed, Thu, Fri, Sat, or Sun)
   const sortedGames = [...weekGames].sort(
-    (a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime()
+    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
   );
   const firstGame = sortedGames[0];
   const kickoffDate = firstGame ? new Date(firstGame.date).toISOString() : null;
@@ -485,7 +487,8 @@ export async function processKickoffReminders({
           status: "sent",
         });
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error("Resend exception for", recipient.email, err);
       results.push({
         userId: recipient.userId,

@@ -164,6 +164,7 @@ export function useUserAllPools(): UserAllPoolsState {
   }, [user, getValidToken]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API on mount; the fetch sets loading state
     fetchPools();
   }, [fetchPools]);
 

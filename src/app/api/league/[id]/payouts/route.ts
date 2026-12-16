@@ -41,7 +41,7 @@ export async function POST(
       .update(new FieldPath("payoutRecords", key), record);
 
     return NextResponse.json({ success: true, key, record });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

@@ -1,7 +1,6 @@
 import {
   rankBracketParticipants,
   sanitizeBracketLeaderboardForCaller,
-  calculateBracketScore,
   resolveBracketMatchups,
   extractActualWinners,
   BracketParticipant,
@@ -61,10 +60,10 @@ export async function fetchLivePlayoffSeeds(): Promise<PlayoffSeeds> {
 
         for (const entry of entries) {
           const seedStat = entry.stats?.find(
-            (s: any) => s.name === "playoffSeed" || s.type === "playoffseed"
+            (s: { name?: string; type?: string }) => s.name === "playoffSeed" || s.type === "playoffseed"
           );
           const recordStat = entry.stats?.find(
-            (s: any) => s.name === "overall" || s.type === "total"
+            (s: { name?: string; type?: string }) => s.name === "overall" || s.type === "total"
           );
           const rawSeed = Number(seedStat?.value);
           if (!rawSeed || rawSeed < 1 || rawSeed > 16) continue;

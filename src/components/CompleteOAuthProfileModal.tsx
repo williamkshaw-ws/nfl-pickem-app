@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Loader2, Sparkles } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { useAuth } from "@/components/AuthProvider";
+import type { AppError } from "@/lib/errors";
 
 interface CompleteOAuthProfileModalProps {
   initialName?: string;
@@ -76,7 +77,8 @@ export function CompleteOAuthProfileModal({
 
       await refreshUser();
       await onComplete();
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       setError(err.message || "Failed to finish setup. Please try again.");
     } finally {
       setLoading(false);

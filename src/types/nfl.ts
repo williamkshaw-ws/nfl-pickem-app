@@ -75,6 +75,8 @@ export type AutoPickPolicy = "none" | "home" | "away" | "record";
 export type UserAutoPickPreference = "default" | AutoPickPolicy;
 
 export interface UserPicks {
+  id?: string;            // Firestore doc id: `${leagueId}_${userId}_${week}`
+  leagueId?: string;
   userId: string;
   week: number;
   picks: Record<string, string>; // gameId -> selectedTeamId
@@ -93,6 +95,9 @@ export interface User {
   isAdmin?: boolean;
   createdAt: string;
 }
+
+/** A user as scoring sees them: league reads don't load createdAt. */
+export type ScoringUser = Omit<User, "createdAt">;
 
 export interface TiebreakerStats {
   predictedHome: number;
@@ -166,6 +171,19 @@ export interface LeagueSettings {
   venmoHandle?: string;
   /** Recorded champions from previous seasons */
   pastChampions?: PastSeasonChampion[];
+}
+
+/** A commissioner pick override, as the league API sends it to the browser. */
+export interface OverrideLogEntry {
+  id: string;
+  targetUserId: string;
+  week: number;
+  timestamp: string;
+  reason?: string;
+  /** Human-readable diff lines from summarizeOverrideChanges */
+  changes?: string[];
+  pickCount?: number;
+  hasSurvivor?: boolean;
 }
 
 export interface EliminatorStatus {

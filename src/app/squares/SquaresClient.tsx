@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef, useCallback, useSyncExternalStore, Suspense } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from "react";
 import dynamic from "next/dynamic";
 
 const SquaresRulesModal = dynamic(
@@ -16,7 +16,6 @@ import Image from "next/image";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   Trophy,
-  Printer,
   RotateCcw,
   Shuffle,
   CheckCircle2,
@@ -27,10 +26,8 @@ import {
   Moon,
   AlertTriangle,
   X,
-  Share2,
   Globe,
   Loader2,
-  Copy,
   Grid,
   Radio,
   RefreshCw,
@@ -44,7 +41,6 @@ import {
   Settings,
   LogOut,
   Eraser,
-  PlusCircle,
   CreditCard,
   ShieldAlert,
   Lock,
@@ -63,6 +59,7 @@ const UserSettingsModal = dynamic(
 );
 import { signOut } from "firebase/auth";
 import { SquaresBoardState, extractSquaresCode } from "@/lib/squares-validation";
+import { useHasMounted } from "@/lib/useHasMounted";
 
 const DEFAULT_TOP_NUMBERS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 const DEFAULT_LEFT_NUMBERS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
@@ -375,10 +372,7 @@ function SquaresPoolApp() {
 
   // Board State
   const [board, setBoard] = useState<SquaresBoardState>(INITIAL_STATE);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useHasMounted();
   const [publishedPoolId, setPublishedPoolId] = useState<string | null>(null);
   const poolId = searchParams.get("id") || publishedPoolId;
 
@@ -426,8 +420,7 @@ function SquaresPoolApp() {
   const [isJoining, setIsJoining] = useState(false);
   const [poolsFetched, setPoolsFetched] = useState(false);
   const [poolNotFound, setPoolNotFound] = useState(false);
-  const [showPrintMenu, setShowPrintMenu] = useState(false);
-  const [isPrintingBlank, setIsPrintingBlank] = useState(false);
+  const [isPrintingBlank] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -630,6 +623,7 @@ function SquaresPoolApp() {
 
   useEffect(() => {
     const viewParam = searchParams.get("view") === "1" || searchParams.get("mode") === "view";
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the URL, but the owner can also toggle preview
     setIsViewerPreview(viewParam);
   }, [searchParams]);
 
@@ -775,6 +769,7 @@ function SquaresPoolApp() {
         }
       })();
     } else {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- resets local state when its input changes
       setPoolNotFound(false);
       setIsLoadingOnline(false);
       if (searchParams.get("create") === "1") {
@@ -792,6 +787,7 @@ function SquaresPoolApp() {
   useEffect(() => {
     if (authLoading) return;
     if (user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data from the API on mount; the fetch sets loading state
       fetchUserPools();
     } else {
       setPoolsFetched(true);
@@ -1206,104 +1202,6 @@ function SquaresPoolApp() {
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [fetchLiveScore]);
 
-  // 3. Share / Publish Online
-  const handleShareOnline = async () => {
-    if (poolId) {
-      try {
-        localStorage.setItem(`squares_owner_${poolId}`, "true");
-      } catch {
-        // Ignore storage errors
-      }
-      setIsAuthDenied(false);
-      const url = `${window.location.origin}/squares?id=${poolId}&view=1`;
-      await navigator.clipboard.writeText(url);
-      showToast("Shareable link copied! (View-only for players)");
-      return;
-    }
-
-    // Require authentication to publish a new pool online
-    if (!user) {
-      setConfirmModal({
-        isOpen: true,
-        title: "Account Required to Publish",
-        message: "You need a PocketPicks account to publish and manage your Super Bowl Squares pool online so you can access it across devices. Your local draft will be saved.",
-        actionLabel: "Log In / Register",
-        actionVariant: "primary",
-        onConfirm: () => {
-          router.push("/auth/login?redirect=/squares");
-        },
-      });
-      return;
-    }
-
-    setSyncStatus("saving");
-    try {
-      const token = await getAuthToken();
-      if (!token) {
-        showToast("Please sign in again to publish.");
-        setSyncStatus("local");
-        return;
-      }
-
-      let existingKey = "";
-      if (poolId && typeof window !== "undefined") {
-        try {
-          existingKey = localStorage.getItem(`squares_owner_key_${poolId}`) || "";
-        } catch {
-          existingKey = "";
-        }
-      }
-      const res = await fetch("/api/squares", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-          ...(existingKey ? { "x-owner-key": existingKey } : {}),
-        },
-        body: JSON.stringify({
-          board,
-          creatorName: user.name || user.username || "",
-        }),
-      });
-      const data = await res.json();
-      if (data.success && data.id) {
-        setPublishedPoolId(data.id);
-        if (data.creatorUserId) {
-          setPoolCreatorId(data.creatorUserId);
-        }
-        if (data.creatorName) {
-          setPoolCreatorName(data.creatorName);
-        }
-        if (data.joinCode) {
-          setCurrentJoinCode(data.joinCode);
-        } else {
-          setCurrentJoinCode(data.id.replace(/^sb-/, "").toUpperCase());
-        }
-        setSyncStatus("synced");
-        try {
-          if (data.ownerKey) {
-            localStorage.setItem(`squares_owner_key_${data.id}`, data.ownerKey);
-          }
-          localStorage.setItem(`squares_owner_${data.id}`, "true");
-        } catch {
-          // Ignore storage errors
-        }
-        setIsAuthDenied(false);
-        window.history.replaceState({}, "", `/squares?id=${data.id}`);
-        await fetchUserPools();
-        setShowShareModal(true);
-        showToast("Board published online! Share modal opened.");
-      } else {
-        throw new Error(data.error || "Failed to publish");
-      }
-    } catch (err: unknown) {
-      console.error("Share online error:", err);
-      const msg = err instanceof Error ? err.message : "Could not publish online. Please try again.";
-      showToast(msg);
-      setSyncStatus("local");
-    }
-  };
-
   // Stable callbacks for SquareCell
   const handleSelectCell = useCallback((r: number, c: number) => {
     setSelectedCell({ r, c });
@@ -1468,8 +1366,6 @@ function SquaresPoolApp() {
     });
   };
 
-  const clearAllSquares = clearBoardToStartOver;
-
   // Clear only Super Bowl quarter scores (only works before the start of the game)
   const clearQuarterScores = () => {
     if (isGameStarted) {
@@ -1497,61 +1393,6 @@ function SquaresPoolApp() {
         );
         setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         showToast("Super Bowl quarter scores cleared.");
-      },
-    });
-  };
-
-  // Delete board permanently (Owner only)
-  const handleDeleteBoard = (targetId?: string | React.MouseEvent) => {
-    const idToDelete = typeof targetId === "string" ? targetId : poolId;
-    if (!idToDelete) return;
-    const targetPool = userPools.find((p) => p.id === idToDelete || p.joinCode === idToDelete);
-    const title = targetPool?.title || board.title || "this board";
-
-    setConfirmModal({
-      isOpen: true,
-      title: "Delete Squares Board?",
-      message: `Are you sure you want to permanently delete "${title}"? All picks, scores, and board data will be deleted for everyone. This cannot be undone.`,
-      actionLabel: "Delete Board",
-      actionVariant: "danger",
-      onConfirm: async () => {
-        try {
-          const token = await getAuthToken();
-          const res = await fetch(`/api/squares/${encodeURIComponent(idToDelete)}`, {
-            method: "DELETE",
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            showToast(data.error || "Failed to delete board");
-            return;
-          }
-          if (typeof window !== "undefined") {
-            localStorage.removeItem(`pocketpicks_squares_board_${idToDelete}`);
-            localStorage.removeItem(`squares_owner_${idToDelete}`);
-            localStorage.removeItem(`squares_owner_key_${idToDelete}`);
-            if (localStorage.getItem("last_active_squares_board") === idToDelete) {
-              localStorage.removeItem("last_active_squares_board");
-            }
-          }
-          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
-          showToast(`Board "${title}" permanently deleted`);
-          setUserPools((prev) => prev.filter((p) => p.id !== idToDelete && p.joinCode !== idToDelete));
-          if (typeof targetId !== "string" || targetId === poolId) {
-            if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-            setPublishedPoolId(null);
-            setCurrentJoinCode("");
-            setServerIsOwner(null);
-            setPoolCreatorId(null);
-            setPoolVenmoHandle(null);
-            setBoard(INITIAL_STATE);
-            setIsAuthDenied(false);
-            router.push("/squares");
-          }
-        } catch (err) {
-          console.error("Delete pool error:", err);
-          showToast("Failed to delete board");
-        }
       },
     });
   };

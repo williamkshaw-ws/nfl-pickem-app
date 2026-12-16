@@ -12,6 +12,7 @@ import { extractSquaresCode } from "@/lib/squares-validation";
 import { prefetchLeagueIntoCache } from "@/lib/api-client";
 import { OAuthButtons, OAuthSignInResult } from "@/components/OAuthButtons";
 import { CompleteOAuthProfileModal } from "@/components/CompleteOAuthProfileModal";
+import type { AppError } from "@/lib/errors";
 
 export default function Login() {
   const router = useRouter();
@@ -36,6 +37,7 @@ export default function Login() {
       if (code) {
         const clean = extractSquaresCode(code);
         if (clean) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state (URL or localStorage) after hydration
           setJoinCode(clean);
           // Look up details for nice banner
           fetch("/api/auth/resolve-code", {
@@ -293,7 +295,8 @@ export default function Login() {
       }
 
       await navigateToLeagueOrHome(userCredential.user.uid);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       if (err.code === "auth/user-disabled") {
         setError("This account has been banned and cannot log in.");
       } else if (
@@ -356,7 +359,8 @@ export default function Login() {
 
       await sendPasswordResetEmail(auth, email);
       setResetMessage(`Password reset link sent to ${email}! Check your inbox.`);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       setError(err.message ? err.message.replace("Firebase: ", "") : "Failed to send reset email.");
     } finally {
       setResetSending(false);

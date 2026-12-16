@@ -18,7 +18,6 @@ import {
 } from "@/lib/playoff-bracket";
 import {
   loadBracketPoolPayload,
-  DEFAULT_BRACKET_LOCK_TIME,
   resolveBracketLockTime,
   fetchLivePlayoffSeeds,
   fetchLivePlayoffResults,
@@ -29,8 +28,6 @@ export const dynamic = "force-dynamic";
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate",
 };
-
-const DEFAULT_LOCK_TIME = DEFAULT_BRACKET_LOCK_TIME;
 
 export async function GET(
   request: Request,
@@ -455,7 +452,6 @@ export async function DELETE(
 ) {
   try {
     const caller = await requireUser(request);
-    const ip = getClientIp(request);
     enforceRateLimit(`bracket_delete:${caller.uid}`, 20, 60_000);
 
     const { id } = await params;

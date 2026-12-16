@@ -2,7 +2,7 @@
 "use client";
 
 import React from "react";
-import { CheckCircle2, Trophy, Grid, SlidersHorizontal, Target } from "lucide-react";
+import { CheckCircle2, Trophy, Grid, SlidersHorizontal, Target, type LucideIcon } from "lucide-react";
 
 export type TabType = "picks" | "weekly" | "season" | "matrix" | "eliminator" | "commissioner";
 
@@ -31,7 +31,7 @@ export function NavigationTabs({
   isGuest = false,
 }: NavigationTabsProps) {
   
-  const allTabs: { id: TabType; label: string; shortLabel: string; icon: any; desktopOnlyLabel?: boolean; badge?: string; badgeColor?: string }[] = [
+  const allTabs: { id: TabType; label: string; shortLabel: string; icon: LucideIcon; desktopOnlyLabel?: boolean; badge?: string; badgeColor?: string }[] = [
     {
       id: "picks",
       label: pickemEnabled ? "My Picks" : "My Pick",

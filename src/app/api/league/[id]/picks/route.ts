@@ -10,6 +10,7 @@ import {
 } from "@/lib/server-auth";
 import { getDatabase } from "@/lib/storage";
 import { calculateSurvivorStatus } from "@/lib/scoring";
+import type { UserPicks } from "@/types/nfl";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(
@@ -50,7 +51,7 @@ export async function POST(
     const jsonDb = getDatabase();
     const currentWeek = league.settings?.currentWeek || jsonDb.settings?.currentWeek || 1;
     let weekGames = jsonDb.gamesByWeek[targetWeek] || [];
-    if (weekGames.length === 0 || weekGames.some((g: any) => String(g.id).startsWith("w"))) {
+    if (weekGames.length === 0 || weekGames.some((g) => String(g.id).startsWith("w"))) {
       const sysSnap = await db.collection("system_nfl_games").doc(String(targetWeek)).get();
       if (sysSnap.exists && Array.isArray(sysSnap.data()?.games)) {
         weekGames = sysSnap.data()!.games;
@@ -68,7 +69,7 @@ export async function POST(
 
     // Sanitize incoming picks: must be a plain object of string gameId -> string teamId,
     // restricted to real games of this week (prevents storing arbitrary junk/huge payloads).
-    const validGameIds = new Set<string>(weekGames.map((g: any) => String(g.id)));
+    const validGameIds = new Set<string>(weekGames.map((g) => String(g.id)));
     const safePicks: Record<string, string> = {};
     if (picks && typeof picks === "object" && !Array.isArray(picks)) {
       const entries = Object.entries(picks);
@@ -87,7 +88,7 @@ export async function POST(
     const finalPicksToSave: Record<string, string> = { ...existingPicksMap };
 
     for (const [gameId, pickedTeamId] of Object.entries(safePicks)) {
-      const game = weekGames.find((g: any) => g.id === gameId);
+      const game = weekGames.find((g) => g.id === gameId);
       if (!game) continue;
 
       // Verify the picked team actually plays in this game
@@ -127,7 +128,7 @@ export async function POST(
           .get();
 
         const memberUsers = allLeagueMembersSnap.docs.map((d) => ({ id: d.data().userId }));
-        const rawPicks = allLeaguePicksSnap.docs.map((d) => d.data());
+        const rawPicks = allLeaguePicksSnap.docs.map((d) => d.data() as UserPicks);
 
         const statuses = calculateSurvivorStatus(
           jsonDb.gamesByWeek,
@@ -154,7 +155,7 @@ export async function POST(
       }
 
       const elimGame = weekGames.find(
-        (g: any) => g.homeTeam.id === eliminatorPick || g.awayTeam.id === eliminatorPick
+        (g) => g.homeTeam.id === eliminatorPick || g.awayTeam.id === eliminatorPick
       );
       if (!elimGame) {
         throw new HttpError(400, "Selected survivor team does not play this week");
@@ -190,7 +191,7 @@ export async function POST(
     // Clearing a survivor pick after its game has locked is not allowed
     if ((eliminatorPick === null || eliminatorPick === "") && existingElimPick && !isOverride) {
       const existingElimGame = weekGames.find(
-        (g: any) => g.homeTeam.id === existingElimPick || g.awayTeam.id === existingElimPick
+        (g) => g.homeTeam.id === existingElimPick || g.awayTeam.id === existingElimPick
       );
       if (existingElimGame && isGameLocked(existingElimGame, weekGames, lockPolicy, now)) {
         if (Object.keys(safePicks).length === 0) {
@@ -203,7 +204,7 @@ export async function POST(
 
     const savedAtIso = new Date().toISOString();
 
-    const pickData: any = {
+    const pickData: Record<string, unknown> = {
       id: pickDocId,
       leagueId,
       userId: targetUserId,
@@ -214,8 +215,8 @@ export async function POST(
 
     if (tiebreaker && typeof tiebreaker === "object") {
       const tbGame =
-        weekGames.find((g: any) => g.isTiebreakerGame) ||
-        [...weekGames].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+        weekGames.find((g) => g.isTiebreakerGame) ||
+        [...weekGames].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
       const tbLocked = tbGame ? isGameLocked(tbGame, weekGames, lockPolicy, now) : false;
 
       const nextHome = Math.max(0, Number(tiebreaker.homeScore) || 0);
@@ -284,7 +285,7 @@ export async function POST(
           ? `Picks saved! (Note: ${lockedIgnoredGames.join(", ")} already locked and remained unchanged)`
           : "Picks saved successfully!",
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

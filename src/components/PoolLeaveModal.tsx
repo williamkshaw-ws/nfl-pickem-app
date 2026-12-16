@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { LogOut, Trash2, Shield, Loader2, AlertTriangle, ArrowLeft, X } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { UnifiedPoolItem } from "@/lib/useUserAllPools";
+import type { AppError } from "@/lib/errors";
+import { useHasMounted } from "@/lib/useHasMounted";
 
 interface MemberOption {
   id: string;
@@ -21,7 +23,7 @@ interface PoolLeaveModalProps {
 }
 
 export function PoolLeaveModal({ isOpen, onClose, pool, onSuccess }: PoolLeaveModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHasMounted();
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [members, setMembers] = useState<MemberOption[]>([]);
   const [selectedNewCommish, setSelectedNewCommish] = useState("");
@@ -56,7 +58,8 @@ export function PoolLeaveModal({ isOpen, onClose, pool, onSuccess }: PoolLeaveMo
       if (data.members && data.members.length > 0) {
         setSelectedNewCommish(data.members[0].id);
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error("Failed to load members for commissioner leave:", err);
       setErrorMsg(err.message || "Failed to load pool members");
     } finally {
@@ -64,9 +67,6 @@ export function PoolLeaveModal({ isOpen, onClose, pool, onSuccess }: PoolLeaveMo
     }
   }, [pool, isCommissioner]);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Lock background body scrolling when modal is open
   useEffect(() => {
@@ -93,6 +93,7 @@ export function PoolLeaveModal({ isOpen, onClose, pool, onSuccess }: PoolLeaveMo
 
   useEffect(() => {
     if (isOpen && pool) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the modal each time it opens
       setDeleteMode(false);
       setErrorMsg("");
       setSelectedNewCommish("");
@@ -173,7 +174,8 @@ export function PoolLeaveModal({ isOpen, onClose, pool, onSuccess }: PoolLeaveMo
       if (!res.ok) throw new Error(data.error || "Failed to leave pool");
 
       cleanStorageAndRedirect();
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error("Leave pool error:", err);
       setErrorMsg(err.message || "Failed to leave pool");
       setIsSubmitting(false);
@@ -232,7 +234,8 @@ export function PoolLeaveModal({ isOpen, onClose, pool, onSuccess }: PoolLeaveMo
       }
 
       cleanStorageAndRedirect();
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error("Transfer and leave error:", err);
       setErrorMsg(err.message || "Failed to transfer and leave");
       setIsSubmitting(false);
@@ -264,7 +267,8 @@ export function PoolLeaveModal({ isOpen, onClose, pool, onSuccess }: PoolLeaveMo
       if (!res.ok) throw new Error(data.error || "Failed to delete pool");
 
       cleanStorageAndRedirect();
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error("Delete pool error:", err);
       setErrorMsg(err.message || "Failed to delete pool");
       setIsSubmitting(false);

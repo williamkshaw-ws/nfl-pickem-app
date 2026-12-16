@@ -54,7 +54,7 @@ export function getAdminAuth(): Auth {
 export const adminAuth = new Proxy({} as Auth, {
   get(_target, prop) {
     const auth = getAdminAuth();
-    const value = (auth as any)[prop];
+    const value = (auth as unknown as Record<string | symbol, unknown>)[prop];
     return typeof value === 'function' ? value.bind(auth) : value;
   },
 });

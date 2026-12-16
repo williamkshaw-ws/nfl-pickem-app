@@ -53,7 +53,7 @@ export async function POST(
       paid: isPaid,
       paidAt: isPaid ? nowIso : null,
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }

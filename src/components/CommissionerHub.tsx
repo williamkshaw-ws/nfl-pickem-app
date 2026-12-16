@@ -32,12 +32,11 @@ import {
   TiebreakerPrediction,
   EliminatorStatus,
   SeasonPlayerStanding,
+  type OverrideLogEntry,
 } from "@/types/nfl";
 import {
   SlidersHorizontal,
-  Key,
   Users,
-  Copy,
   Check,
   Trash2,
   UserMinus,
@@ -68,6 +67,7 @@ import {
   buildVenmoPayUrl,
   buildPrizeLedger,
 } from "@/lib/payouts";
+import type { AppError } from "@/lib/errors";
 
 type CommissionerSubTab = "roster" | "payouts" | "overrides" | "settings";
 
@@ -81,7 +81,7 @@ interface CommissionerHubProps {
   eliminatorStatus?: EliminatorStatus[];
   seasonStandings?: SeasonPlayerStanding[];
   isSeasonOver?: boolean;
-  overrideLogs?: any[];
+  overrideLogs?: OverrideLogEntry[];
   paidMembers?: Record<string, boolean>;
   payoutRecords?: Record<string, { paidOut: boolean; paidAt?: string | null }>;
   onTogglePaid?: (userId: string, newPaid: boolean) => Promise<void>;
@@ -477,7 +477,8 @@ export function CommissionerHub({
       if (onRemoveUser) {
         await onRemoveUser(kickedId);
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       setAlertModal({
         title: "Kick Member Failed",
@@ -510,7 +511,8 @@ export function CommissionerHub({
       if (onRemoveUser) {
         await onRemoveUser(bannedId);
       }
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       setAlertModal({
         title: "Ban User Failed",
@@ -543,7 +545,8 @@ export function CommissionerHub({
         }
       }
       setUserToTransfer(null);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       console.error(err);
       setAlertModal({
         title: "Transfer Failed",
@@ -1497,7 +1500,7 @@ export function CommissionerHub({
               </div>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
-                {overrideLogs.map((log: any) => {
+                {overrideLogs.map((log) => {
                   const targetUser = users.find((u) => u.id === log.targetUserId);
                   const targetName = targetUser?.name || "Player";
                   const dateStr = new Date(log.timestamp).toLocaleString("en-US", {
@@ -2293,7 +2296,8 @@ export function CommissionerHub({
             try {
               await onNudgeUnpaid?.();
               setShowNudgeModal(false);
-            } catch (err: any) {
+            } catch (caught) {
+              const err = caught as AppError;
               setShowNudgeModal(false);
               setAlertModal({
                 title: "Dues Reminder",

@@ -10,6 +10,7 @@ import {
 import { doc, getDoc } from "firebase/firestore";
 import { Loader2 } from "lucide-react";
 import { auth, db } from "@/lib/firebase";
+import type { AppError } from "@/lib/errors";
 
 export type OAuthProviderType = "google" | "apple";
 
@@ -67,7 +68,8 @@ export function OAuthButtons({
     try {
       const result = await signInWithOAuthProvider(providerType);
       await onSuccess(result);
-    } catch (err: any) {
+    } catch (caught) {
+      const err = caught as AppError;
       const code = err?.code || "";
       if (
         code === "auth/popup-closed-by-user" ||

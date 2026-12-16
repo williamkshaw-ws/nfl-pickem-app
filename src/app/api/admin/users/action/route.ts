@@ -79,7 +79,7 @@ export async function POST(request: Request) {
       try {
         await adminAuth.updateUser(userId, { disabled: true });
         await adminAuth.revokeRefreshTokens(userId);
-      } catch (authErr: any) {
+      } catch (authErr) {
         console.warn("Firebase Auth disable warning:", authErr);
       }
 
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       // 1. Re-enable user in Firebase Auth
       try {
         await adminAuth.updateUser(userId, { disabled: false });
-      } catch (authErr: any) {
+      } catch (authErr) {
         console.warn("Firebase Auth enable warning:", authErr);
       }
 
@@ -143,7 +143,7 @@ export async function POST(request: Request) {
       // 2. Delete user from Firebase Auth
       try {
         await adminAuth.deleteUser(userId);
-      } catch (authErr: any) {
+      } catch (authErr) {
         console.warn("Firebase Auth delete warning:", authErr);
       }
 

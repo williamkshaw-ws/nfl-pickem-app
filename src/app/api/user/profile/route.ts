@@ -35,7 +35,7 @@ export async function PATCH(request: Request) {
     const userDocRef = db.collection("users").doc(caller.uid);
     const newUsernameDocRef = db.collection("usernames").doc(cleanUsername);
 
-    const updateData: Record<string, any> = {
+    const updateData: Record<string, unknown> = {
       name: name.trim(),
       username: cleanUsername,
       updatedAt: new Date().toISOString(),
@@ -124,7 +124,7 @@ export async function PATCH(request: Request) {
         autoPickPolicy: updateData.autoPickPolicy ?? "default",
       },
     });
-  } catch (err: any) {
+  } catch (err) {
     return errorResponse(err);
   }
 }
