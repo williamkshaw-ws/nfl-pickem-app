@@ -3,6 +3,8 @@ import { adminDb, requireUser, HttpError } from "@/lib/server-auth";
 import { validateAndSanitizeBoard, generateOwnerKey } from "@/lib/squares-validation";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -122,18 +124,21 @@ export async function GET(
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      id: poolId,
-      joinCode,
-      board: safeBoard,
-      creatorUserId: data?.creatorUserId || null,
-      creatorName: data?.creatorName || null,
-      creatorVenmoHandle: creatorVenmoHandle || null,
-      isOwner: isCreator,
-      role: isCreator ? "commissioner" : (callerUser ? "member" : "viewer"),
-      updatedAt: data?.updatedAt,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        id: poolId,
+        joinCode,
+        board: safeBoard,
+        creatorUserId: data?.creatorUserId || null,
+        creatorName: data?.creatorName || null,
+        creatorVenmoHandle: creatorVenmoHandle || null,
+        isOwner: isCreator,
+        role: isCreator ? "commissioner" : (callerUser ? "member" : "viewer"),
+        updatedAt: data?.updatedAt,
+      },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (err: unknown) {
     if (err instanceof HttpError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -274,14 +279,11 @@ export async function POST(
     const oldTitle = docData?.board?.title || docData?.title || "";
     const newTitle = typeof board?.title === "string" ? board.title.trim() : "";
 
-    await poolRef.set(
-      {
-        id: poolId,
-        board,
-        updatedAt: now,
-      },
-      { merge: true }
-    );
+    await poolRef.update({
+      id: poolId,
+      board,
+      updatedAt: now,
+    });
 
     if (newTitle && newTitle !== oldTitle) {
       const joinCode = docData?.joinCode || poolId.replace(/^sb-/, "").toUpperCase();

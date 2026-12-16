@@ -709,7 +709,10 @@ function SquaresPoolApp() {
           if (token) headers["Authorization"] = `Bearer ${token}`;
           if (ownerKey) headers["x-owner-key"] = ownerKey;
 
-          const res = await fetch(`/api/squares/${encodeURIComponent(idParam)}`, { headers });
+          const res = await fetch(`/api/squares/${encodeURIComponent(idParam)}`, {
+            headers,
+            cache: "no-store",
+          });
           if (!res.ok) throw new Error("Pool not found");
           const data = await res.json();
           if (data.board) {
@@ -962,6 +965,28 @@ function SquaresPoolApp() {
     }
   };
 
+  const pendingSyncRef = useRef<(() => void) | null>(null);
+
+  // Flush any pending debounced save on unmount or pagehide so navigating away never drops edits
+  useEffect(() => {
+    const flushPending = () => {
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+        saveTimeoutRef.current = null;
+      }
+      if (pendingSyncRef.current) {
+        const fn = pendingSyncRef.current;
+        pendingSyncRef.current = null;
+        fn();
+      }
+    };
+    window.addEventListener("pagehide", flushPending);
+    return () => {
+      window.removeEventListener("pagehide", flushPending);
+      flushPending();
+    };
+  }, []);
+
   // 2. Save State: LocalStorage + Online Firestore sync (debounced)
   const saveState = (updated: SquaresBoardState, immediateOnline = false) => {
     setBoard(updated);
@@ -986,6 +1011,7 @@ function SquaresPoolApp() {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
 
       const doSync = async () => {
+        pendingSyncRef.current = null;
         try {
           const token = await getAuthToken();
           let ownerKey = "";
@@ -1006,6 +1032,7 @@ function SquaresPoolApp() {
             method: "POST",
             headers,
             body: JSON.stringify({ board: updated }),
+            keepalive: true,
           });
           if (res.ok) {
             setSyncStatus("synced");
@@ -1024,8 +1051,10 @@ function SquaresPoolApp() {
       };
 
       if (immediateOnline) {
+        pendingSyncRef.current = null;
         doSync();
       } else {
+        pendingSyncRef.current = doSync;
         saveTimeoutRef.current = setTimeout(doSync, 700);
       }
     }
