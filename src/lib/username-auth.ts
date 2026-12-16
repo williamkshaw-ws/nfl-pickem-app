@@ -1,4 +1,4 @@
-import { signInWithCustomToken, signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
+import { signInWithCustomToken, signInWithEmailAndPassword } from "firebase/auth";
 import type { UserCredential } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 
@@ -33,21 +33,19 @@ export async function signInWithIdentifier(identifier: string, password: string)
 }
 
 /**
- * Sends a password reset link for an email or a username. Returns the message to show: for a
- * username it never names the address.
+ * Sends PocketPicks' password reset email for an email or a username. Returns the message to show,
+ * which never names the address behind a username.
  */
 export async function sendPasswordResetForIdentifier(identifier: string): Promise<string> {
   const id = identifier.trim();
-  if (id.includes("@")) {
-    await sendPasswordResetEmail(auth, id);
-    return `Password reset link sent to ${id}! Check your inbox.`;
-  }
-  const res = await fetch("/api/auth/username-reset", {
+  const res = await fetch("/api/auth/password-reset", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ identifier: id }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw codedError(data.error || "Failed to send reset email.");
-  return "If that username has an account, a password reset link is on its way to the email on file. Check your inbox.";
+  return id.includes("@")
+    ? `If ${id} has a PocketPicks account, a password reset link is on its way. Check your inbox.`
+    : "If that username has an account, a password reset link is on its way to the email on file. Check your inbox.";
 }

@@ -1,5 +1,6 @@
 /**
- * Username sign-in and password reset must never hand a username's email address to the browser.
+ * Username sign-in and password reset must never hand a username's email address to the browser,
+ * and the reset email is PocketPicks' own, with a button.
  */
 import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,12 +27,35 @@ vi.mock("@/lib/server-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/server-auth")>()),
   adminDb: () => fakeDb(),
 }));
+const authUsers: Record<string, { uid: string; email: string; displayName?: string; disabled?: boolean }> = {
+  "dana@example.test": { uid: "u_dana", email: "dana@example.test", displayName: "Dana" },
+  "off@example.test": { uid: "u_off", email: "off@example.test", disabled: true },
+};
 vi.mock("@/lib/firebase-admin", () => ({
-  adminAuth: { createCustomToken: async (uid: string) => `custom-token-for-${uid}` },
+  adminAuth: {
+    createCustomToken: async (uid: string) => `custom-token-for-${uid}`,
+    getUserByEmail: async (email: string) => {
+      if (!authUsers[email]) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
+      return authUsers[email];
+    },
+    generatePasswordResetLink: async (email: string) =>
+      `https://pocketpicks.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=code-for-${encodeURIComponent(email)}`,
+  },
+}));
+let sentEmails: { to: string; subject: string; html: string }[] = [];
+vi.mock("resend", () => ({
+  Resend: class {
+    emails = {
+      send: async (msg: { to: string; subject: string; html: string }) => {
+        sentEmails.push(msg);
+        return { data: { id: "r1" }, error: null };
+      },
+    };
+  },
 }));
 
 const { POST: login } = await import("@/app/api/auth/username-login/route");
-const { POST: reset } = await import("@/app/api/auth/username-reset/route");
+const { POST: reset } = await import("@/app/api/auth/password-reset/route");
 
 const PASSWORD = "correct horse battery staple";
 let identityCalls: { method: string; body: DocData; referer: string | null }[];
@@ -44,6 +68,7 @@ beforeEach(() => {
     u_ban: { username: "banned", email: "ban@example.test", banned: true },
   };
   identityCalls = [];
+  sentEmails = [];
   identityAnswer = (method, body) => {
     if (method === "sendOobCode") return { status: 200, body: { email: body.email } };
     if (body.email === "dana@example.test" && body.password === PASSWORD) {
@@ -113,27 +138,42 @@ describe("username sign-in", () => {
   });
 });
 
-describe("forgot password by username", () => {
-  it("has Firebase email the account without revealing the address", async () => {
-    const res = await post(reset, "/api/auth/username-reset", { identifier: "dana" });
+describe("forgot password", () => {
+  it("emails a button to the account behind a username without revealing the address", async () => {
+    const res = await post(reset, "/api/auth/password-reset", { identifier: "dana" });
 
     expect(res.status).toBe(200);
     expect(res.text).not.toContain("dana@example.test");
-    expect(identityCalls).toEqual([
-      { method: "sendOobCode", body: { requestType: "PASSWORD_RESET", email: "dana@example.test" }, referer: "https://pocketpicks.test/" },
-    ]);
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0].to).toBe("dana@example.test");
+    expect(sentEmails[0].subject).toBe("Reset your PocketPicks password");
+    expect(sentEmails[0].html).toContain("Reset My Password");
+    expect(sentEmails[0].html).toContain('href="https://pocketpicks.firebaseapp.com/__/auth/action?mode=resetPassword&amp;oobCode=code-for-dana%40example.test"');
+    // The link sits behind the button and a short "use this link" text, never shown as a raw URL
+    expect(sentEmails[0].html).not.toMatch(/>\s*https?:\/\//);
   });
 
-  it("answers the same for an unknown username and sends nothing", async () => {
-    const known = await post(reset, "/api/auth/username-reset", { identifier: "dana" });
-    identityCalls = [];
-    const unknown = await post(reset, "/api/auth/username-reset", { identifier: "nobody" });
+  it("works with an email address too", async () => {
+    await post(reset, "/api/auth/password-reset", { identifier: "Dana@Example.test" });
+    expect(sentEmails.map((m) => m.to)).toEqual(["dana@example.test"]);
+  });
 
-    expect(unknown).toEqual(known);
-    expect(identityCalls).toEqual([]);
+  it("answers the same for unknown or disabled accounts and sends nothing", async () => {
+    const known = await post(reset, "/api/auth/password-reset", { identifier: "dana" });
+    sentEmails = [];
+    const answers = await Promise.all([
+      post(reset, "/api/auth/password-reset", { identifier: "nobody" }),
+      post(reset, "/api/auth/password-reset", { identifier: "banned" }),
+      post(reset, "/api/auth/password-reset", { identifier: "nobody@example.test" }),
+      post(reset, "/api/auth/password-reset", { identifier: "off@example.test" }),
+    ]);
+
+    for (const res of answers) expect(res).toEqual(known);
+    expect(sentEmails).toEqual([]);
   });
 });
 
 it("no longer serves the old username-to-email lookup", () => {
   expect(existsSync("src/app/api/auth/lookup/route.ts")).toBe(false);
+  expect(existsSync("src/app/api/auth/username-reset/route.ts")).toBe(false);
 });

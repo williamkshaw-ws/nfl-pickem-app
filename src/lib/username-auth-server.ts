@@ -71,12 +71,6 @@ export async function verifyPassword(email: string, password: string, origin: st
   throw new HttpError(502, "Sign-in is temporarily unavailable. Please try again.");
 }
 
-/** Asks Firebase to send its normal password-reset email to the account's address. */
-export async function sendPasswordReset(email: string, origin: string | null): Promise<void> {
-  const { ok, code } = await callIdentityToolkit("sendOobCode", { requestType: "PASSWORD_RESET", email }, origin);
-  if (!ok) console.warn("Username password reset: Identity Toolkit refused", code || "(no code)");
-}
-
 /** An HttpError that also carries a Firebase-style "auth/..." code for the client. */
 export class AuthCodeError extends HttpError {
   constructor(status: number, public code: string, message: string) {
