@@ -2026,7 +2026,7 @@ function BracketApp() {
                       {poolData.name} Leaderboard
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Ranked by points scored, followed by the 3-tier Super Bowl tiebreaker.
+                      Ranked by points scored, followed by the 3-tier Super Bowl tiebreaker. No tiebreaker entered means no chance to win.
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">

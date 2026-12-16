@@ -179,6 +179,59 @@ describe("bracket leaderboard 3-step tiebreaker", () => {
   });
 });
 
+describe("bracket participants with no Super Bowl tiebreaker", () => {
+  const sbFinal: SimulationResults = { super_bowl: final("KC", "SF", 24, 20) };
+  const sbPick = { super_bowl: "KC" } as BracketPicks;
+  const tb = { homeScore: 30, awayScore: 30 };
+
+  it("rank below a tied participant who entered one, whatever their names", () => {
+    const ranked = rankBracketParticipants(
+      [participant("amy", "Amy", sbPick), participant("zed", "Zed", sbPick, tb)],
+      sbFinal
+    );
+    expect(ranked.map((p) => p.id)).toEqual(["zed", "amy"]);
+    expect(ranked.map((p) => p.rank)).toEqual([1, 2]);
+    expect(ranked[0].tiebreakerExplanation).toMatch(/other player had no tiebreaker/);
+    expect(ranked[1].tiebreakerExplanation).toMatch(/not eligible to win/);
+  });
+
+  it("cannot win the pool even with the most points once the Super Bowl is final", () => {
+    const ranked = rankBracketParticipants(
+      [
+        participant("top", "Top", { super_bowl: "KC", afc_wc_1: "DEN" }), // 2 pts, no tiebreaker
+        participant("b", "Ben", sbPick, tb), // 1 pt
+        participant("c", "Cal", {}, tb), // 0 pts
+      ],
+      { ...sbFinal, afc_wc_1: final("DEN", "NE", 24, 17) }
+    );
+    expect(ranked.map((p) => [p.id, p.rank])).toEqual([["b", 1], ["c", 2], ["top", 3]]);
+    expect(ranked[0].tiebreakerExplanation).toMatch(/higher scorers had no Super Bowl tiebreaker/);
+  });
+
+  it("still rank by points while the tournament is in progress", () => {
+    const ranked = rankBracketParticipants(
+      [participant("top", "Top", { afc_wc_1: "DEN", afc_wc_2: "CIN" }), participant("b", "Ben", { afc_wc_1: "DEN" }, tb)],
+      { afc_wc_1: final("DEN", "NE", 24, 17), afc_wc_2: final("PIT", "CIN", 20, 27) }
+    );
+    expect(ranked.map((p) => p.id)).toEqual(["top", "b"]);
+    expect(ranked[0].tiebreakerExplanation).toMatch(/not eligible to win/);
+  });
+
+  it("still lets the top scorer win when nobody entered a tiebreaker", () => {
+    const ranked = rankBracketParticipants(
+      [participant("a", "Amy", {}), participant("b", "Ben", sbPick)],
+      sbFinal
+    );
+    expect(ranked.map((p) => [p.id, p.rank])).toEqual([["b", 1], ["a", 2]]);
+    expect(ranked[0].tiebreakerExplanation).toBeUndefined();
+  });
+
+  it("are not shared first place with a tied entrant before the Super Bowl", () => {
+    const ranked = rankBracketParticipants([participant("a", "Amy", sbPick), participant("b", "Ben", sbPick, tb)], {});
+    expect(ranked.map((p) => [p.id, p.rank])).toEqual([["b", 1], ["a", 2]]);
+  });
+});
+
 describe("hiding bracket picks before lock", () => {
   const board = [
     participant("me", "Me", { super_bowl: "KC" }, { homeScore: 20, awayScore: 17 }),

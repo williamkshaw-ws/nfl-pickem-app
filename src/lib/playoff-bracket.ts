@@ -723,13 +723,19 @@ export function calculateBracketScore(
   };
 }
 
+export const NO_BRACKET_TIEBREAKER_NOTE = "No Super Bowl tiebreaker entered: not eligible to win";
+
 /**
  * Sorts participants and assigns ranks using the official 3-tier tiebreaker:
  * 1. Score descending
+ *    (a participant with no Super Bowl tiebreaker ranks below anyone tied with them who entered one)
  * 2. If tied and Super Bowl finished:
  *    - Tier 1: Total points diff (closest wins)
  *    - Tier 2: Home team score diff (closest wins)
  *    - Tier 3: Away team score diff (closest wins)
+ *
+ * A participant with no tiebreaker cannot win the pool: once the Super Bowl is final, everyone
+ * who entered a tiebreaker ranks ahead of everyone who did not (unless nobody entered one).
  */
 export function rankBracketParticipants(
   participants: BracketParticipant[],
@@ -749,10 +755,26 @@ export function rankBracketParticipants(
     };
   });
 
+  // tiebreakerStats is set exactly when a valid tiebreaker prediction was entered
+  const hasTiebreaker = (p: BracketParticipant) => Boolean(p.tiebreakerStats);
+  const anyTiebreakerEntered = scored.some(hasTiebreaker);
+  const superBowlFinal = Boolean(results.super_bowl?.isCompleted);
+  const eligibilityDecides = superBowlFinal && anyTiebreakerEntered;
+
   // 2. Sort by score then 3-tier tiebreaker
   scored.sort((a, b) => {
+    // Once the champion is decided, only tiebreaker entrants can hold the top spots
+    if (eligibilityDecides && hasTiebreaker(a) !== hasTiebreaker(b)) {
+      return hasTiebreaker(a) ? -1 : 1;
+    }
+
     if (b.score !== a.score) {
       return b.score - a.score;
+    }
+
+    // Tied on points: entering a tiebreaker always beats not entering one
+    if (hasTiebreaker(a) !== hasTiebreaker(b)) {
+      return hasTiebreaker(a) ? -1 : 1;
     }
 
     // Tier 1: Total points diff
@@ -787,7 +809,7 @@ export function rankBracketParticipants(
       const prev = scored[i - 1];
       const curr = scored[i];
 
-      const sameScore = curr.score === prev.score;
+      const sameScore = curr.score === prev.score && hasTiebreaker(curr) === hasTiebreaker(prev);
       const sameT1 = curr.tiebreakerStats?.tier1TotalDiff !== undefined &&
         curr.tiebreakerStats?.tier1TotalDiff === prev.tiebreakerStats?.tier1TotalDiff;
       const sameT2 = curr.tiebreakerStats?.tier2HomeDiff !== undefined &&
@@ -809,28 +831,43 @@ export function rankBracketParticipants(
     }
   }
 
-  // Set explanation for winner vs runners-up if decided on tiebreaker
-  if (scored.length >= 2 && scored[0].score === scored[1].score) {
+  // Flag participants who can't win because they skipped the tiebreaker
+  if (anyTiebreakerEntered) {
+    for (const p of scored) {
+      if (!hasTiebreaker(p)) p.tiebreakerExplanation = NO_BRACKET_TIEBREAKER_NOTE;
+    }
+  }
+
+  // Set explanation for the winner if they won on the tiebreaker
+  if (scored.length >= 2) {
     const winner = scored[0];
     const second = scored[1];
-    if (
-      winner.tiebreakerStats?.tier1TotalDiff !== undefined &&
-      second.tiebreakerStats?.tier1TotalDiff !== undefined &&
-      winner.tiebreakerStats.tier1TotalDiff < second.tiebreakerStats.tier1TotalDiff
-    ) {
-      winner.tiebreakerExplanation = `Won on Tier 1 (Total Points diff: ±${winner.tiebreakerStats.tier1TotalDiff} vs ±${second.tiebreakerStats.tier1TotalDiff})`;
-    } else if (
-      winner.tiebreakerStats?.tier2HomeDiff !== undefined &&
-      second.tiebreakerStats?.tier2HomeDiff !== undefined &&
-      winner.tiebreakerStats.tier2HomeDiff < second.tiebreakerStats.tier2HomeDiff
-    ) {
-      winner.tiebreakerExplanation = `Tied on Total Points! Won on Tier 2 (Home score diff: ±${winner.tiebreakerStats.tier2HomeDiff} vs ±${second.tiebreakerStats.tier2HomeDiff})`;
-    } else if (
-      winner.tiebreakerStats?.tier3AwayDiff !== undefined &&
-      second.tiebreakerStats?.tier3AwayDiff !== undefined &&
-      winner.tiebreakerStats.tier3AwayDiff < second.tiebreakerStats.tier3AwayDiff
-    ) {
-      winner.tiebreakerExplanation = `Tied on Total & Home score! Won on Tier 3 (Away score diff: ±${winner.tiebreakerStats.tier3AwayDiff} vs ±${second.tiebreakerStats.tier3AwayDiff})`;
+    const outscoredByIneligible =
+      eligibilityDecides && scored.some((p) => !hasTiebreaker(p) && p.score > winner.score);
+    if (outscoredByIneligible) {
+      winner.tiebreakerExplanation = "Won the pool: higher scorers had no Super Bowl tiebreaker entered";
+    } else if (winner.score === second.score && hasTiebreaker(winner) && !hasTiebreaker(second)) {
+      winner.tiebreakerExplanation = "Tied on points! Won because the other player had no tiebreaker entered";
+    } else if (winner.score === second.score) {
+      if (
+        winner.tiebreakerStats?.tier1TotalDiff !== undefined &&
+        second.tiebreakerStats?.tier1TotalDiff !== undefined &&
+        winner.tiebreakerStats.tier1TotalDiff < second.tiebreakerStats.tier1TotalDiff
+      ) {
+        winner.tiebreakerExplanation = `Won on Tier 1 (Total Points diff: ±${winner.tiebreakerStats.tier1TotalDiff} vs ±${second.tiebreakerStats.tier1TotalDiff})`;
+      } else if (
+        winner.tiebreakerStats?.tier2HomeDiff !== undefined &&
+        second.tiebreakerStats?.tier2HomeDiff !== undefined &&
+        winner.tiebreakerStats.tier2HomeDiff < second.tiebreakerStats.tier2HomeDiff
+      ) {
+        winner.tiebreakerExplanation = `Tied on Total Points! Won on Tier 2 (Home score diff: ±${winner.tiebreakerStats.tier2HomeDiff} vs ±${second.tiebreakerStats.tier2HomeDiff})`;
+      } else if (
+        winner.tiebreakerStats?.tier3AwayDiff !== undefined &&
+        second.tiebreakerStats?.tier3AwayDiff !== undefined &&
+        winner.tiebreakerStats.tier3AwayDiff < second.tiebreakerStats.tier3AwayDiff
+      ) {
+        winner.tiebreakerExplanation = `Tied on Total & Home score! Won on Tier 3 (Away score diff: ±${winner.tiebreakerStats.tier3AwayDiff} vs ±${second.tiebreakerStats.tier3AwayDiff})`;
+      }
     }
   }
 
