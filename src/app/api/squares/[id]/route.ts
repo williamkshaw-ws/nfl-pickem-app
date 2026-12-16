@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb, requireUser, HttpError } from "@/lib/server-auth";
 import { validateAndSanitizeBoard, generateOwnerKey } from "@/lib/squares-validation";
+import { resolveSquaresLiveScore, applyLiveQuartersToBoard } from "@/lib/squares-live-score";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +53,32 @@ export async function GET(
       safeBoard = validateAndSanitizeBoard(rawBoard);
     } catch {
       safeBoard = rawBoard;
+    }
+
+    // Server-side live quarter score auto-sync so completed quarters persist even if commissioner's tab is closed
+    let effectiveUpdatedAt = data?.updatedAt;
+    if (
+      safeBoard &&
+      safeBoard.autoSyncScores !== false &&
+      (safeBoard.topTeam || safeBoard.leftTeam || safeBoard.selectedGameId)
+    ) {
+      try {
+        const liveRes = await resolveSquaresLiveScore({
+          topTeamQuery: safeBoard.topTeam || "",
+          leftTeamQuery: safeBoard.leftTeam || "",
+          requestedGameId: safeBoard.selectedGameId || "",
+        });
+        const synced = applyLiveQuartersToBoard(safeBoard, liveRes.matchedGame);
+        if (synced.changed) {
+          safeBoard = synced.board;
+          effectiveUpdatedAt = new Date().toISOString();
+          await docSnap.ref
+            .set({ board: safeBoard, updatedAt: effectiveUpdatedAt }, { merge: true })
+            .catch(() => null);
+        }
+      } catch (syncErr) {
+        console.warn("Non-blocking squares live score sync error:", syncErr);
+      }
     }
 
     // If caller is authenticated, automatically associate this pool with their account
@@ -135,7 +162,7 @@ export async function GET(
         creatorVenmoHandle: creatorVenmoHandle || null,
         isOwner: isCreator,
         role: isCreator ? "commissioner" : (callerUser ? "member" : "viewer"),
-        updatedAt: data?.updatedAt,
+        updatedAt: effectiveUpdatedAt,
       },
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
     );

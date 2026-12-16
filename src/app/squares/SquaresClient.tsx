@@ -725,7 +725,11 @@ function SquaresPoolApp() {
               costPerSquare: typeof data.board.costPerSquare === "number" ? data.board.costPerSquare : 10,
               maxSquaresPerUser: typeof data.board.maxSquaresPerUser === "number" ? data.board.maxSquaresPerUser : 0,
               payouts: data.board.payouts || { q1: "", q2: "", q3: "", final: "" },
+              autoSyncScores: data.board.autoSyncScores !== false,
+              ...(data.board.selectedGameId ? { selectedGameId: data.board.selectedGameId } : {}),
             });
+            setAutoSyncScores(data.board.autoSyncScores !== false);
+            setSelectedGameId(data.board.selectedGameId || "");
             if (data.creatorUserId) {
               setPoolCreatorId(data.creatorUserId);
             }
@@ -1088,6 +1092,7 @@ function SquaresPoolApp() {
       if (currentBoard.leftTeam) params.set("left", currentBoard.leftTeam);
       const gId = forcedGameId !== undefined ? forcedGameId : selectedGameId;
       if (gId) params.set("gameId", gId);
+      if (poolId) params.set("poolId", poolId);
 
       const res = await fetch(`/api/squares/live-score?${params.toString()}`);
       if (!res.ok) return;
@@ -1156,7 +1161,7 @@ function SquaresPoolApp() {
     } finally {
       setIsFetchingScore(false);
     }
-  }, [selectedGameId]);
+  }, [poolId, selectedGameId]);
 
   // Live score polling: 30s when live, 60s otherwise
   useEffect(() => {
@@ -2450,7 +2455,13 @@ function SquaresPoolApp() {
                     <input
                       type="checkbox"
                       checked={autoSyncScores}
-                      onChange={(e) => setAutoSyncScores(e.target.checked)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setAutoSyncScores(checked);
+                        if (isOwner && !isViewerPreview) {
+                          saveState({ ...board, autoSyncScores: checked });
+                        }
+                      }}
                       className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-3 h-3 shrink-0"
                     />
                     <span className="hidden sm:inline">Auto-Scores</span>
@@ -2620,6 +2631,9 @@ function SquaresPoolApp() {
                         type="button"
                         onClick={() => {
                           setSelectedGameId("");
+                          if (isOwner && !isViewerPreview) {
+                            saveState({ ...board, selectedGameId: "" });
+                          }
                           fetchLiveScore("");
                           setShowGamePicker(false);
                         }}
@@ -2641,6 +2655,7 @@ function SquaresPoolApp() {
                               ...board,
                               topTeam: g.awayTeam || board.topTeam,
                               leftTeam: g.homeTeam || board.leftTeam,
+                              selectedGameId: g.id,
                             };
                             saveState(updated);
                             setSelectedGameId(g.id);

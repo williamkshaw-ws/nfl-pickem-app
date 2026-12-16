@@ -18,6 +18,8 @@ export interface SquaresBoardState {
   finalScore: { top: string; left: string };
   venmoHandle?: string;
   maxSquaresPerUser?: number;
+  autoSyncScores?: boolean;
+  selectedGameId?: string;
 }
 
 const DEFAULT_TOP_NUMBERS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
@@ -94,6 +96,11 @@ export function validateAndSanitizeBoard(raw: unknown): SquaresBoardState {
     ? sanitizeString(obj.venmoHandle, 30).replace(/^@+/, "").trim()
     : "";
 
+  const autoSyncScores = typeof obj.autoSyncScores === "boolean" ? obj.autoSyncScores : true;
+  const cleanGameId = obj.selectedGameId
+    ? sanitizeString(obj.selectedGameId, 30, "").replace(/[^A-Za-z0-9_-]/g, "")
+    : "";
+
   return {
     title: sanitizeString(obj.title, 100, "Super Bowl Squares Pool"),
     topTeam: sanitizeString(obj.topTeam, 60, "Buffalo Bills"),
@@ -109,6 +116,8 @@ export function validateAndSanitizeBoard(raw: unknown): SquaresBoardState {
     finalScore: parseScore(obj.finalScore),
     ...(cleanVenmo ? { venmoHandle: cleanVenmo } : {}),
     maxSquaresPerUser: sanitizeNumber(obj.maxSquaresPerUser, 0, 100, 0),
+    autoSyncScores,
+    ...(cleanGameId ? { selectedGameId: cleanGameId } : {}),
   };
 }
 

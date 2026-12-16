@@ -183,21 +183,27 @@ export async function reassignLeagueCommissioner(
 
     return { newCommissionerId: nextCommish.userId, leagueDeleted: false };
   } else {
-    // No other eligible members remain in this league: delete the empty league
-    const batch = db.batch();
-    batch.delete(db.collection("leagues").doc(leagueId));
+    // No other eligible members remain in this league: delete the empty league in 450-doc chunks
+    const leagueRef = db.collection("leagues").doc(leagueId);
+    const [picksSnap, logsSnap] = await Promise.all([
+      db.collection("picks").where("leagueId", "==", leagueId).get(),
+      leagueRef.collection("overrideLogs").get().catch(() => null),
+    ]);
 
-    // Clean up any picks for this league
-    const picksSnap = await db
-      .collection("picks")
-      .where("leagueId", "==", leagueId)
-      .get();
-    picksSnap.docs.forEach((doc) => batch.delete(doc.ref));
+    const refsToDelete: FirebaseFirestore.DocumentReference[] = [
+      leagueRef,
+      ...picksSnap.docs.map((doc) => doc.ref),
+      ...membersSnap.docs.map((doc) => doc.ref),
+      ...(logsSnap ? logsSnap.docs.map((doc) => doc.ref) : []),
+    ];
 
-    // Clean up remaining memberships
-    membersSnap.docs.forEach((doc) => batch.delete(doc.ref));
+    const FIRESTORE_BATCH_LIMIT = 450;
+    for (let i = 0; i < refsToDelete.length; i += FIRESTORE_BATCH_LIMIT) {
+      const batch = db.batch();
+      refsToDelete.slice(i, i + FIRESTORE_BATCH_LIMIT).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
 
-    await batch.commit();
     return { newCommissionerId: null, leagueDeleted: true };
   }
 }

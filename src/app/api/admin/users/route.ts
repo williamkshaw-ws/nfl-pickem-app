@@ -18,6 +18,7 @@ export interface AdminUserData {
     id: string;
     name: string;
     role: "commissioner" | "member";
+    type: "pickem" | "bracket" | "squares";
     joinedAt?: string;
   }[];
 }
@@ -39,19 +40,53 @@ export async function GET(request: Request) {
 
     const db = adminDb();
 
-    // Fetch auth users, firestore user profiles, leagues, and memberships in parallel
-    const [authList, firestoreUsersSnap, leaguesSnap, membershipsSnap] =
-      await Promise.all([
-        listAllAuthUsers().catch((err) => {
-          console.warn("Failed to list auth users:", err);
-          return { users: [] };
-        }),
-        db.collection("users").get(),
-        db.collection("leagues").get(),
-        db.collection("memberships").get(),
-      ]);
+    // Fetch auth users, firestore user profiles, and pools/memberships across all 3 formats in parallel
+    const [
+      authList,
+      firestoreUsersSnap,
+      leaguesSnap,
+      membershipsSnap,
+      bracketPoolsSnap,
+      bracketMembershipsSnap,
+      squaresPoolsSnap,
+      squaresMembershipsSnap,
+    ] = await Promise.all([
+      listAllAuthUsers().catch((err) => {
+        console.warn("Failed to list auth users:", err);
+        return { users: [] };
+      }),
+      db.collection("users").get(),
+      db.collection("leagues").get(),
+      db.collection("memberships").get(),
+      db.collection("bracket_pools").get(),
+      db.collection("bracket_memberships").get(),
+      db.collection("squares_pools").get(),
+      db.collection("squares_memberships").get(),
+    ]);
 
-    // Build leagues lookup
+    type PoolEntry = AdminUserData["leagues"][number];
+    const userPoolsMap: Record<string, Map<string, PoolEntry>> = {};
+
+    const upsertUserPool = (uid: string, entry: PoolEntry) => {
+      if (!uid || !entry.id) return;
+      if (!userPoolsMap[uid]) {
+        userPoolsMap[uid] = new Map<string, PoolEntry>();
+      }
+      const mapKey = `${entry.type}:${entry.id}`;
+      const existing = userPoolsMap[uid].get(mapKey);
+      if (!existing) {
+        userPoolsMap[uid].set(mapKey, entry);
+      } else {
+        userPoolsMap[uid].set(mapKey, {
+          ...existing,
+          name: entry.name || existing.name,
+          role: existing.role === "commissioner" || entry.role === "commissioner" ? "commissioner" : "member",
+          joinedAt: existing.joinedAt || entry.joinedAt,
+        });
+      }
+    };
+
+    // 1. Pick'em & Survivor leagues
     const leaguesMap: Record<string, { name: string; commissionerId: string }> = {};
     leaguesSnap.forEach((doc) => {
       const data = doc.data();
@@ -61,12 +96,6 @@ export async function GET(request: Request) {
       };
     });
 
-    // Build memberships lookup grouped by userId
-    const userMembershipsMap: Record<
-      string,
-      { id: string; name: string; role: "commissioner" | "member"; joinedAt?: string }[]
-    > = {};
-
     membershipsSnap.forEach((doc) => {
       const data = doc.data();
       const userId = data.userId;
@@ -74,44 +103,136 @@ export async function GET(request: Request) {
       if (!userId || !leagueId) return;
 
       const leagueInfo = leaguesMap[leagueId];
-      const leagueName =
-        data.leagueName || (leagueInfo ? leagueInfo.name : `League #${leagueId}`);
-      const isCommish =
-        data.role === "commissioner" ||
-        (leagueInfo && leagueInfo.commissionerId === userId);
+      if (!leagueInfo) return;
 
-      if (!userMembershipsMap[userId]) {
-        userMembershipsMap[userId] = [];
-      }
-
-      userMembershipsMap[userId].push({
+      upsertUserPool(userId, {
         id: leagueId,
-        name: leagueName,
-        role: isCommish ? "commissioner" : "member",
+        name: leagueInfo.name || data.leagueName || `League #${leagueId}`,
+        role:
+          data.role === "commissioner" || leagueInfo.commissionerId === userId
+            ? "commissioner"
+            : "member",
+        type: "pickem",
         joinedAt: data.joinedAt || undefined,
       });
     });
 
-    // Also check if any user is commissioner in leagues collection directly
     leaguesSnap.forEach((doc) => {
       const data = doc.data();
       const commishId = data.commissionerId;
       if (commishId) {
-        if (!userMembershipsMap[commishId]) {
-          userMembershipsMap[commishId] = [];
-        }
-        const alreadyListed = userMembershipsMap[commishId].some(
-          (m) => m.id === doc.id
-        );
-        if (!alreadyListed) {
-          userMembershipsMap[commishId].push({
-            id: doc.id,
-            name: data.name || data.settings?.leagueName || `League #${doc.id}`,
-            role: "commissioner",
-          });
-        }
+        upsertUserPool(commishId, {
+          id: doc.id,
+          name: data.name || data.settings?.leagueName || `League #${doc.id}`,
+          role: "commissioner",
+          type: "pickem",
+        });
       }
     });
+
+    // 2. Playoff Bracket pools
+    const bracketPoolsMap: Record<string, { code: string; name: string; creatorUserId: string }> = {};
+    bracketPoolsSnap.forEach((doc) => {
+      const data = doc.data();
+      const code = String(data.joinCode || doc.id);
+      const info = {
+        code,
+        name: data.name || `Bracket #${code}`,
+        creatorUserId: data.creatorUserId || "",
+      };
+      bracketPoolsMap[doc.id] = info;
+      if (code !== doc.id) {
+        bracketPoolsMap[code] = info;
+      }
+    });
+
+    bracketMembershipsSnap.forEach((doc) => {
+      const data = doc.data();
+      const userId = data.userId;
+      if (!userId) return;
+
+      const poolInfo = bracketPoolsMap[data.poolId] || bracketPoolsMap[data.joinCode];
+      if (!poolInfo) return;
+
+      upsertUserPool(userId, {
+        id: poolInfo.code,
+        name: poolInfo.name || data.poolName || `Bracket #${poolInfo.code}`,
+        role:
+          data.role === "commissioner" || poolInfo.creatorUserId === userId
+            ? "commissioner"
+            : "member",
+        type: "bracket",
+        joinedAt: data.joinedAt || undefined,
+      });
+    });
+
+    bracketPoolsSnap.forEach((doc) => {
+      const data = doc.data();
+      const creatorId = data.creatorUserId;
+      if (creatorId) {
+        const code = String(data.joinCode || doc.id);
+        upsertUserPool(creatorId, {
+          id: code,
+          name: data.name || `Bracket #${code}`,
+          role: "commissioner",
+          type: "bracket",
+        });
+      }
+    });
+
+    // 3. Super Bowl Squares pools
+    const squaresPoolsMap: Record<string, { code: string; name: string; creatorUserId: string }> = {};
+    squaresPoolsSnap.forEach((doc) => {
+      const data = doc.data();
+      const cleanCode = String(data.joinCode || doc.id).replace(/^sb-/i, "").toUpperCase();
+      if (!cleanCode) return;
+      squaresPoolsMap[cleanCode] = {
+        code: cleanCode,
+        name: data.board?.title || data.title || `Squares #${cleanCode}`,
+        creatorUserId: data.creatorUserId || "",
+      };
+    });
+
+    squaresMembershipsSnap.forEach((doc) => {
+      const data = doc.data();
+      const userId = data.userId;
+      if (!userId) return;
+
+      const rawId = String(data.poolId || data.joinCode || "").replace(/^sb-/i, "").toUpperCase();
+      const poolInfo = squaresPoolsMap[rawId];
+      if (!poolInfo) return;
+
+      upsertUserPool(userId, {
+        id: poolInfo.code,
+        name: poolInfo.name || data.poolTitle || `Squares #${poolInfo.code}`,
+        role:
+          data.role === "commissioner" || poolInfo.creatorUserId === userId
+            ? "commissioner"
+            : "member",
+        type: "squares",
+        joinedAt: data.joinedAt || data.updatedAt || undefined,
+      });
+    });
+
+    squaresPoolsSnap.forEach((doc) => {
+      const data = doc.data();
+      const creatorId = data.creatorUserId;
+      if (creatorId) {
+        const cleanCode = String(data.joinCode || doc.id).replace(/^sb-/i, "").toUpperCase();
+        if (!cleanCode) return;
+        upsertUserPool(creatorId, {
+          id: cleanCode,
+          name: data.board?.title || data.title || `Squares #${cleanCode}`,
+          role: "commissioner",
+          type: "squares",
+        });
+      }
+    });
+
+    const userMembershipsMap: Record<string, PoolEntry[]> = {};
+    for (const [uid, poolMap] of Object.entries(userPoolsMap)) {
+      userMembershipsMap[uid] = Array.from(poolMap.values());
+    }
 
     // Build Firestore users lookup
     const firestoreUsersMap: Record<string, any> = {};

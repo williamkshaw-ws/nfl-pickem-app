@@ -52,29 +52,30 @@ export async function POST(request: Request) {
 
       for (const leagueDoc of commishLeaguesSnap.docs) {
         await reassignLeagueCommissioner(db, leagueDoc.id, userId);
-
-        // Remove the banned user from this league
-        await db
-          .collection("memberships")
-          .doc(`${leagueDoc.id}_${userId}`)
-          .delete()
-          .catch(() => {});
-
-        const leaguePicksSnap = await db
-          .collection("picks")
-          .where("leagueId", "==", leagueDoc.id)
-          .where("userId", "==", userId)
-          .get();
-
-        if (!leaguePicksSnap.empty) {
-          await deleteDocsInChunks(db, leaguePicksSnap.docs);
-        }
       }
 
-      // Also reassign or clean up any owned Bracket or Squares pools
+      // 2. Also reassign or clean up any owned Bracket or Squares pools
       await reassignUserBracketAndSquaresPools(db, userId);
 
-      // 2. Disable user in Firebase Auth so they cannot sign in
+      // 3. Remove all remaining memberships and picks across Pick'em, Bracket, and Squares
+      const [memSnap, bracketMemSnap, squaresMemSnap, picksSnap] = await Promise.all([
+        db.collection("memberships").where("userId", "==", userId).get(),
+        db.collection("bracket_memberships").where("userId", "==", userId).get(),
+        db.collection("squares_memberships").where("userId", "==", userId).get(),
+        db.collection("picks").where("userId", "==", userId).get(),
+      ]);
+
+      const docsToPurge = [
+        ...memSnap.docs,
+        ...bracketMemSnap.docs,
+        ...squaresMemSnap.docs,
+        ...picksSnap.docs,
+      ];
+      if (docsToPurge.length > 0) {
+        await deleteDocsInChunks(db, docsToPurge);
+      }
+
+      // 4. Disable user in Firebase Auth so they cannot sign in
       try {
         await adminAuth.updateUser(userId, { disabled: true });
         await adminAuth.revokeRefreshTokens(userId);
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
         console.warn("Firebase Auth disable warning:", authErr);
       }
 
-      // 3. Mark banned in Firestore
+      // 5. Mark banned in Firestore
       await db.collection("users").doc(userId).set(
         {
           banned: true,
@@ -94,7 +95,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         message:
-          "User account banned. Any commissioner roles were transferred to the next member.",
+          "User account banned, removed from active pools, and any commissioner roles were transferred.",
       });
     }
 

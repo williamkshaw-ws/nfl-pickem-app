@@ -2,6 +2,7 @@ import { adminDb } from "@/lib/server-auth";
 import { Resend } from "resend";
 import { getDatabase, detectCurrentWeek, stripOddsFromGames } from "@/lib/storage";
 import { fetchEspnWeekGames } from "@/lib/espn";
+import { calculateSurvivorStatus, SurvivorUserStatus } from "@/lib/scoring";
 
 function getResendClient() {
   return new Resend(process.env.RESEND_API_KEY);
@@ -20,6 +21,8 @@ export interface ReminderRecipient {
     leagueName: string;
     validPicksCount: number;
     totalGames: number;
+    missingPickem: boolean;
+    missingSurvivor: boolean;
   }>;
 }
 
@@ -92,6 +95,106 @@ export async function processKickoffReminders({
 
   const totalGames = weekGames.length;
   const validGameIds = new Set(weekGames.map((g: any) => String(g.id)));
+  const validTeamIds = new Set<string>();
+  for (const g of weekGames as any[]) {
+    if (g?.homeTeam?.id) validTeamIds.add(String(g.homeTeam.id));
+    if (g?.awayTeam?.id) validTeamIds.add(String(g.awayTeam.id));
+  }
+
+  // Load full system_nfl_games once so Survivor status checks across prior weeks stay accurate
+  const effectiveGamesByWeek: Record<number, any[]> = { ...gamesByWeek };
+  const sysGamesSnap = await db.collection("system_nfl_games").get().catch(() => null);
+  if (sysGamesSnap) {
+    sysGamesSnap.forEach((doc) => {
+      const wNum = parseInt(doc.id, 10);
+      const cachedGames = doc.data()?.games;
+      if (!isNaN(wNum) && Array.isArray(cachedGames) && cachedGames.length > 0) {
+        effectiveGamesByWeek[wNum] = stripOddsFromGames(cachedGames);
+      }
+    });
+  }
+  if (weekGames.length > 0) {
+    effectiveGamesByWeek[activeWeek] = weekGames;
+  }
+
+  // Cache league config & Survivor status per leagueId so we compute each league at most once per run
+  const leagueContextCache = new Map<
+    string,
+    {
+      exists: boolean;
+      leagueName: string;
+      pickemEnabled: boolean;
+      eliminatorEnabled: boolean;
+      survivorStatuses: SurvivorUserStatus[];
+      soleSurvivorCrowned: boolean;
+    }
+  >();
+
+  async function getLeagueContext(leagueId: string) {
+    const cached = leagueContextCache.get(leagueId);
+    if (cached) return cached;
+
+    const leagueSnap = await db.collection("leagues").doc(leagueId).get();
+    if (!leagueSnap.exists) {
+      const emptyCtx = {
+        exists: false,
+        leagueName: "",
+        pickemEnabled: false,
+        eliminatorEnabled: false,
+        survivorStatuses: [],
+        soleSurvivorCrowned: false,
+      };
+      leagueContextCache.set(leagueId, emptyCtx);
+      return emptyCtx;
+    }
+
+    const leagueData = leagueSnap.data() || {};
+    const rawSettings = leagueData.settings || {};
+    const leagueName = leagueData.name || rawSettings.leagueName || `League ${leagueId}`;
+    const pickemEnabled = rawSettings.pickemEnabled !== false;
+    const eliminatorEnabled = rawSettings.eliminatorEnabled !== false;
+    const lockPolicy = rawSettings.lockPolicy || "game";
+    const leagueCurrentWeek =
+      typeof rawSettings.currentWeek === "number" ? rawSettings.currentWeek : activeWeek;
+
+    let survivorStatuses: SurvivorUserStatus[] = [];
+    let soleSurvivorCrowned = false;
+
+    if (eliminatorEnabled) {
+      const [leagueMemSnap, leaguePicksSnap] = await Promise.all([
+        db.collection("memberships").where("leagueId", "==", leagueId).get(),
+        db.collection("picks").where("leagueId", "==", leagueId).get(),
+      ]);
+      const memberUsers = leagueMemSnap.docs
+        .map((d) => ({ id: d.data().userId as string }))
+        .filter((u) => Boolean(u.id));
+      const rawPicks = leaguePicksSnap.docs.map((d) => d.data());
+
+      survivorStatuses = calculateSurvivorStatus(
+        effectiveGamesByWeek,
+        memberUsers,
+        rawPicks,
+        leagueCurrentWeek,
+        Math.max(activeWeek, leagueCurrentWeek),
+        lockPolicy
+      );
+
+      const aliveCount = survivorStatuses.filter((s) => s.status === "Alive").length;
+      const anyEliminated = survivorStatuses.some((s) => s.status === "Eliminated");
+      soleSurvivorCrowned = aliveCount === 1 && anyEliminated;
+    }
+
+    const ctx = {
+      exists: true,
+      leagueName,
+      pickemEnabled,
+      eliminatorEnabled,
+      survivorStatuses,
+      soleSurvivorCrowned,
+    };
+    leagueContextCache.set(leagueId, ctx);
+    return ctx;
+  }
 
   // Find first kickoff of the week (could be Wed, Thu, Fri, Sat, or Sun)
   const sortedGames = [...weekGames].sort(
@@ -164,13 +267,10 @@ export async function processKickoffReminders({
       const leagueId = memDoc.data().leagueId;
       if (!leagueId) continue;
 
-      // Get league details
-      const leagueSnap = await db.collection("leagues").doc(leagueId).get();
-      if (!leagueSnap.exists) continue;
-      const leagueData = leagueSnap.data() || {};
-      const leagueName = leagueData.name || leagueData.settings?.leagueName || `League ${leagueId}`;
+      const ctx = await getLeagueContext(leagueId);
+      if (!ctx.exists) continue;
 
-      // Check if user submitted picks for this week
+      // Check if user submitted Pick'em and/or Survivor picks for this week
       const pickDocId = `${leagueId}_${userId}_${activeWeek}`;
       const pickSnap = await db.collection("picks").doc(pickDocId).get();
       const pickData = pickSnap.exists ? pickSnap.data() : null;
@@ -180,13 +280,32 @@ export async function processKickoffReminders({
         (gid) => (validGameIds.size === 0 || validGameIds.has(gid)) && !!picksMap[gid] && picksMap[gid] !== "HIDDEN"
       ).length;
 
-      // If user hasn't made all picks (or has made 0 picks)
-      if (totalGames > 0 && validPicksCount < totalGames) {
+      const missingPickem = ctx.pickemEnabled && totalGames > 0 && validPicksCount < totalGames;
+
+      const userElim = ctx.survivorStatuses.find((s) => s.userId === userId);
+      const isEliminatedPrior =
+        userElim?.status === "Eliminated" &&
+        (userElim.eliminatedWeek === undefined || userElim.eliminatedWeek < activeWeek);
+      const rawElimPick = typeof pickData?.eliminatorPick === "string" ? pickData.eliminatorPick.trim() : "";
+      const hasValidSurvivorPick = Boolean(
+        rawElimPick &&
+          rawElimPick !== "HIDDEN" &&
+          (validTeamIds.size === 0 || validTeamIds.has(rawElimPick))
+      );
+      const missingSurvivor =
+        ctx.eliminatorEnabled &&
+        !isEliminatedPrior &&
+        !ctx.soleSurvivorCrowned &&
+        !hasValidSurvivorPick;
+
+      if (missingPickem || missingSurvivor) {
         missingLeagues.push({
           leagueId,
-          leagueName,
+          leagueName: ctx.leagueName,
           validPicksCount,
           totalGames,
+          missingPickem,
+          missingSurvivor,
         });
       }
     }
@@ -244,13 +363,18 @@ export async function processKickoffReminders({
     const actionUrl = `${baseUrl}/league/${firstLeagueId}?tab=picks`;
 
     const leagueListHtml = recipient.missingLeagues
-      .map(
-        (l) =>
-          `<li style="margin-bottom: 8px; color: #cbd5e1; font-size: 15px;">
+      .map((l) => {
+        const statusText =
+          l.missingPickem && l.missingSurvivor
+            ? `${l.validPicksCount} of ${l.totalGames} picks made &amp; Survivor pick needed`
+            : l.missingPickem
+            ? `${l.validPicksCount} of ${l.totalGames} picks made`
+            : "Survivor pick needed";
+        return `<li style="margin-bottom: 8px; color: #cbd5e1; font-size: 15px;">
             <strong style="color: #ffffff;">${escapeHtml(l.leagueName)}</strong>: 
-            <span style="color: #fb923c; font-weight: 700;">${l.validPicksCount} of ${l.totalGames} picks made</span>
-          </li>`
-      )
+            <span style="color: #fb923c; font-weight: 700;">${statusText}</span>
+          </li>`;
+      })
       .join("");
 
     const emailHtml = `

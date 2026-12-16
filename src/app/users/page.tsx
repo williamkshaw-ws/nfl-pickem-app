@@ -35,6 +35,7 @@ interface LeagueEnrollment {
   id: string;
   name: string;
   role: "commissioner" | "member";
+  type?: "pickem" | "bracket" | "squares";
   joinedAt?: string;
 }
 
@@ -244,7 +245,10 @@ export default function AdminUsersPage() {
       const matchName = u.name.toLowerCase().includes(q);
       const matchEmail = u.email.toLowerCase().includes(q);
       const matchLeague = u.leagues.some(
-        (l) => l.name.toLowerCase().includes(q) || l.id.toLowerCase().includes(q)
+        (l) =>
+          l.name.toLowerCase().includes(q) ||
+          l.id.toLowerCase().includes(q) ||
+          (l.type || "pickem").toLowerCase().includes(q)
       );
 
       return matchUsername || matchName || matchEmail || matchLeague;
@@ -497,7 +501,7 @@ export default function AdminUsersPage() {
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Active in Leagues
+                Active in Pools
               </span>
               <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                 <Trophy className="w-4 h-4" />
@@ -507,7 +511,7 @@ export default function AdminUsersPage() {
               {stats.inLeagues}
             </div>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
-              Enrolled in 1+ leagues
+              Enrolled in 1+ pools
             </span>
           </div>
 
@@ -539,7 +543,7 @@ export default function AdminUsersPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search username, name, email, league..."
+                placeholder="Search username, name, email, pool..."
                 className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
               />
               {searchQuery && (
@@ -558,7 +562,7 @@ export default function AdminUsersPage() {
                 { id: "all", label: `All (${users.length})` },
                 { id: "verified", label: `Verified (${stats.verified})` },
                 { id: "unverified", label: `Unverified (${stats.total - stats.verified})` },
-                { id: "leagues", label: `In Leagues (${stats.inLeagues})` },
+                { id: "leagues", label: `In Pools (${stats.inLeagues})` },
                 { id: "banned", label: `Banned (${stats.banned})` },
               ].map((tab) => (
                 <button
@@ -631,7 +635,7 @@ export default function AdminUsersPage() {
                   <tr className="bg-slate-50/75 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <th className="py-3.5 px-4 sm:px-6">User / Account</th>
                     <th className="py-3.5 px-4">Email & Verification</th>
-                    <th className="py-3.5 px-4">Enrolled Leagues</th>
+                    <th className="py-3.5 px-4">Enrolled Pools</th>
                     <th className="py-3.5 px-4">Created Date</th>
                     <th className="py-3.5 px-4">Status</th>
                     <th className="py-3.5 px-4 sm:px-6">Actions</th>
@@ -697,34 +701,59 @@ export default function AdminUsersPage() {
                           </div>
                         </td>
 
-                        {/* Leagues */}
+                        {/* Pools */}
                         <td className="py-4 px-4">
                           {user.leagues.length === 0 ? (
                             <span className="text-xs text-slate-400 dark:text-slate-500 italic">
-                              No leagues
+                              No pools
                             </span>
                           ) : (
                             <div className="flex flex-wrap gap-1.5 max-w-xs">
-                              {user.leagues.map((league) => (
-                                <Link
-                                  key={league.id}
-                                  href={`/league/${league.id}`}
-                                  target="_blank"
-                                  className="group inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/60 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors"
-                                  title={`Open ${league.name} (#${league.id})`}
-                                >
-                                  {league.role === "commissioner" ? (
-                                    <Crown className="w-3 h-3 text-amber-500 shrink-0" />
-                                  ) : (
-                                    <Trophy className="w-3 h-3 text-slate-400 shrink-0" />
-                                  )}
-                                  <span className="truncate max-w-[120px]">{league.name}</span>
-                                  <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                                    #{league.id}
-                                  </span>
-                                  <ExternalLink className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 text-slate-400 transition-opacity" />
-                                </Link>
-                              ))}
+                              {user.leagues.map((league) => {
+                                const poolType = league.type || "pickem";
+                                const poolHref =
+                                  poolType === "squares"
+                                    ? `/squares?id=${encodeURIComponent(league.id)}`
+                                    : poolType === "bracket"
+                                    ? `/bracket?id=${encodeURIComponent(league.id)}`
+                                    : `/league/${encodeURIComponent(league.id)}`;
+                                const badgeClass =
+                                  poolType === "squares"
+                                    ? "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20"
+                                    : poolType === "bracket"
+                                    ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20"
+                                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+                                const badgeLabel =
+                                  poolType === "squares"
+                                    ? "Squares"
+                                    : poolType === "bracket"
+                                    ? "Bracket"
+                                    : "Pick'em";
+
+                                return (
+                                  <Link
+                                    key={`${poolType}:${league.id}`}
+                                    href={poolHref}
+                                    target="_blank"
+                                    className="group inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700/60 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors"
+                                    title={`Open ${badgeLabel}: ${league.name} (#${league.id})`}
+                                  >
+                                    {league.role === "commissioner" ? (
+                                      <Crown className="w-3 h-3 text-amber-500 shrink-0" />
+                                    ) : (
+                                      <Trophy className="w-3 h-3 text-slate-400 shrink-0" />
+                                    )}
+                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border shrink-0 ${badgeClass}`}>
+                                      {badgeLabel}
+                                    </span>
+                                    <span className="truncate max-w-[120px]">{league.name}</span>
+                                    <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                                      #{league.id}
+                                    </span>
+                                    <ExternalLink className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 text-slate-400 transition-opacity" />
+                                  </Link>
+                                );
+                              })}
                             </div>
                           )}
                         </td>
@@ -833,7 +862,7 @@ export default function AdminUsersPage() {
                 <span className="font-semibold text-slate-800 dark:text-slate-200">
                   {userToBan.email}
                 </span>{" "}
-                from signing into PocketPicks and revoke their active login tokens. You can unban this account anytime from this directory.
+                from signing into PocketPicks, revoke their active login tokens, and remove their active pool memberships and picks. You can unban this account anytime from this directory.
               </p>
             </div>
             {userToBan.leagues.some((l) => l.role === "commissioner") && (
@@ -847,7 +876,7 @@ export default function AdminUsersPage() {
                       .map((l) => l.name)
                       .join(", ")}
                   </strong>
-                  . The commissioner role will automatically be assigned to the next member in the league so it is not deleted.
+                  . The commissioner role will automatically be assigned to the next member in each pool (or deleted if no other members remain).
                 </span>
               </div>
             )}
@@ -907,7 +936,7 @@ export default function AdminUsersPage() {
                       .map((l) => l.name)
                       .join(", ")}
                   </strong>
-                  . The commissioner role will automatically be assigned to the next member in the league so it is not deleted.
+                  . The commissioner role will automatically be assigned to the next member in each pool (or deleted if no other members remain).
                 </span>
               </div>
             )}
