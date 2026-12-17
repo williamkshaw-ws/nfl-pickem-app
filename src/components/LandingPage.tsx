@@ -760,14 +760,13 @@ export function LandingPage() {
                   Sign In
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => openStartPoolModal(seasonal.defaultTab)}
-                  className="inline-flex items-center gap-1 px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/30 active:scale-95 transition-all whitespace-nowrap cursor-pointer"
+                <Link
+                  href="/auth/register"
+                  className="inline-flex items-center gap-1 px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/30 active:scale-95 transition-all whitespace-nowrap"
                 >
-                  <span>Start a Pool</span>
+                  <span>Sign Up</span>
                   <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                </Link>
               </>
             )}
           </div>
@@ -1908,20 +1907,17 @@ export function LandingPage() {
             Ready for kickoff?
           </h2>
           <p className="mt-2 text-slate-600 dark:text-slate-400 text-xs sm:text-sm max-w-md mx-auto">
-            {PICKEM_LAUNCHED
-              ? <>Start a Pick&apos;em league, Playoff Bracket, or Super Bowl Squares board in seconds.</>
-              : <>Start a Playoff Bracket or Super Bowl Squares board in seconds.</>}
+            Create a free account, then start your own pool or join one with a code.
           </p>
 
           <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3 max-w-md sm:max-w-none mx-auto">
-            <button
-              type="button"
-              onClick={() => openStartPoolModal(seasonal.defaultTab)}
-              className="w-full sm:w-auto px-5 py-3.5 sm:px-5 sm:py-2.5 rounded-2xl sm:rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition-all active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+            <Link
+              href="/auth/register"
+              className="w-full sm:w-auto px-5 py-3.5 sm:px-5 sm:py-2.5 rounded-2xl sm:rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition-all active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <span>Start a Free Pool</span>
+              <span>Create Free Account</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
-            </button>
+            </Link>
             <button
               type="button"
               onClick={() => {
