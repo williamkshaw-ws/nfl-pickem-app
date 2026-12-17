@@ -8,6 +8,15 @@ import {
   reassignLeagueCommissioner,
   reassignUserBracketAndSquaresPools,
 } from "@/lib/server-auth";
+import {
+  banRecordId,
+  banUserFromPool,
+  cleanBanReason,
+  isPoolBanScope,
+  unbanUserFromPool,
+  USER_BANS_COLLECTION,
+  type UserBanRecord,
+} from "@/lib/pool-bans";
 
 const FIRESTORE_BATCH_LIMIT = 450;
 
@@ -29,9 +38,19 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const { userId, action } = body || {};
+    // "site" (the default) bans the whole account; "league", "squares" or "bracket" bans from one pool.
+    const scope = body?.scope === undefined || body?.scope === "site" ? "site" : body.scope;
+    const poolId = typeof body?.poolId === "string" ? body.poolId.trim() : "";
+    const reason = cleanBanReason(body?.reason);
 
-    if (!userId || typeof userId !== "string") {
+    if (!userId || typeof userId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(userId)) {
       throw new HttpError(400, "User ID is required");
+    }
+    if (scope !== "site" && !isPoolBanScope(scope)) {
+      throw new HttpError(400, "Invalid ban scope. Use 'site', 'league', 'squares' or 'bracket'");
+    }
+    if (scope !== "site" && action !== "delete" && !poolId) {
+      throw new HttpError(400, "Pick the pool to ban this user from");
     }
 
     if (!action || !["ban", "unban", "delete"].includes(action)) {
@@ -42,6 +61,33 @@ export async function POST(request: Request) {
     }
 
     const db = adminDb();
+
+    if (action === "ban" && isPoolBanScope(scope)) {
+      const userSnap = await db.collection("users").doc(userId).get();
+      if (!userSnap.exists) {
+        // Auth-only accounts have no profile doc; still allow the ban as long as Firebase knows them.
+        await adminAuth.getUser(userId).catch(() => {
+          throw new HttpError(404, "User not found");
+        });
+      }
+      const result = await banUserFromPool(db, { scope, poolId, userId, reason, bannedBy: "admin" });
+      return NextResponse.json({
+        success: true,
+        ...result,
+        message: result.commissionerReassigned
+          ? `User banned from ${result.poolName}. They ran it, so the commissioner role moved to the next member (or the empty pool was deleted).`
+          : `User banned from ${result.poolName} and removed from it.`,
+      });
+    }
+
+    if (action === "unban" && isPoolBanScope(scope)) {
+      const result = await unbanUserFromPool(db, { scope, poolId, userId });
+      return NextResponse.json({
+        success: true,
+        ...result,
+        message: `User unbanned from ${result.poolName}. They can rejoin with the code.`,
+      });
+    }
 
     if (action === "ban") {
       // 1. If this user is commissioner of any leagues, reassign commissioner to the next member
@@ -83,14 +129,27 @@ export async function POST(request: Request) {
         console.warn("Firebase Auth disable warning:", authErr);
       }
 
-      // 5. Mark banned in Firestore
+      // 5. Mark banned in Firestore, with the reason
+      const bannedAt = new Date().toISOString();
       await db.collection("users").doc(userId).set(
         {
           banned: true,
-          bannedAt: new Date().toISOString(),
+          bannedAt,
+          banReason: reason,
         },
         { merge: true }
       );
+      const record: UserBanRecord = {
+        userId,
+        scope: "site",
+        poolId: "",
+        poolCode: "",
+        poolName: "Entire site",
+        reason,
+        bannedBy: "admin",
+        bannedAt,
+      };
+      await db.collection(USER_BANS_COLLECTION).doc(banRecordId("site", "", userId)).set(record);
 
       return NextResponse.json({
         success: true,
@@ -111,10 +170,12 @@ export async function POST(request: Request) {
       await db.collection("users").doc(userId).set(
         {
           banned: false,
+          banReason: "",
           unbannedAt: new Date().toISOString(),
         },
         { merge: true }
       );
+      await db.collection(USER_BANS_COLLECTION).doc(banRecordId("site", "", userId)).delete();
 
       return NextResponse.json({
         success: true,
@@ -175,10 +236,16 @@ export async function POST(request: Request) {
         await deleteDocsInChunks(db, picksSnap.docs);
       }
 
-      // 6. Delete reminder logs, which keep a copy of the email address
-      const reminderLogsSnap = await db.collection("reminderLogs").where("userId", "==", userId).get();
+      // 6. Delete reminder logs, which keep a copy of the email address, and ban records
+      const [reminderLogsSnap, banRecordsSnap] = await Promise.all([
+        db.collection("reminderLogs").where("userId", "==", userId).get(),
+        db.collection(USER_BANS_COLLECTION).where("userId", "==", userId).get(),
+      ]);
       if (!reminderLogsSnap.empty) {
         await deleteDocsInChunks(db, reminderLogsSnap.docs);
+      }
+      if (!banRecordsSnap.empty) {
+        await deleteDocsInChunks(db, banRecordsSnap.docs);
       }
 
       return NextResponse.json({

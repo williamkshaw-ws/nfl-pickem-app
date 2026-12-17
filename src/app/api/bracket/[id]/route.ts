@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, requireVerifiedUser, HttpError } from "@/lib/server-auth";
+import { adminDb, requireUser, requireVerifiedUser, HttpError, assertNotBannedFromPool } from "@/lib/server-auth";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   extractBracketCode,
@@ -111,6 +111,7 @@ export async function POST(
     }
 
     const poolData = poolDoc.data() as BracketPool;
+    assertNotBannedFromPool(poolData, caller.uid, "bracket");
     const poolId = poolDoc.id;
     const isOwner = caller.uid === poolData.creatorUserId;
 

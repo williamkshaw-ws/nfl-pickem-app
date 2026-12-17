@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, requireVerifiedUser, HttpError } from "@/lib/server-auth";
+import { adminDb, requireUser, requireVerifiedUser, HttpError, isBannedFromPool } from "@/lib/server-auth";
 import { validateAndSanitizeBoard, generateOwnerKey } from "@/lib/squares-validation";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -69,6 +69,9 @@ export async function POST(request: Request) {
     // Authorization check if pool already exists
     let ownerKey = existingData?.ownerKey || "";
     if (existingData) {
+      if (isBannedFromPool(existingData, caller.uid)) {
+        return NextResponse.json({ error: "You have been banned from this Squares board." }, { status: 403 });
+      }
       // If pool already has a creatorUserId, ensure caller matches
       if (existingData.creatorUserId && existingData.creatorUserId !== caller.uid) {
         return NextResponse.json(

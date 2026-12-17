@@ -4,6 +4,7 @@ import type { Game, PastSeasonChampion, ScoringUser, UserPicks } from "@/types/n
 import {
   requireUser,
   requireMember,
+  PoolBanError,
   requireCommissioner,
   adminDb,
   errorResponse,
@@ -78,7 +79,9 @@ export async function GET(
         caller = authedCaller;
         league = memberData.league;
         isCommissioner = memberData.isCommissioner;
-      } catch {
+      } catch (err) {
+        // A user banned from this league can't view it, even read-only
+        if (err instanceof PoolBanError) throw err;
         // If auth fails or user is not a member, fall back to guest read-only view
       }
     }

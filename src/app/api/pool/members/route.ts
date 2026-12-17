@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, requireMember, HttpError } from "@/lib/server-auth";
+import { adminDb, requireUser, requireMember, HttpError, assertNotBannedFromPool } from "@/lib/server-auth";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { extractBracketCode } from "@/lib/playoff-bracket";
 
@@ -43,6 +43,7 @@ export async function GET(request: Request) {
         const altSnap = await db.collection("squares_pools").doc(upperId).get();
         if (altSnap.exists) poolData = altSnap.data();
       }
+      assertNotBannedFromPool(poolData, caller.uid, "squares");
       const isCreator = poolData?.creatorUserId === caller.uid;
       const isMember = snap.docs.some((d) => d.data().userId === caller.uid);
       if (!isCreator && !isMember) {
@@ -62,6 +63,7 @@ export async function GET(request: Request) {
           .get(),
       ]);
 
+      assertNotBannedFromPool(poolSnap.data(), caller.uid, "bracket");
       const isCreator = poolSnap.exists && poolSnap.data()?.creatorUserId === caller.uid;
       const isMember = snap.docs.some((d) => d.data().userId === caller.uid);
       if (!isCreator && !isMember) {

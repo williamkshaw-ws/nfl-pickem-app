@@ -2,7 +2,25 @@ import { NextResponse } from "next/server";
 import type { DocumentData } from "firebase-admin/firestore";
 import { requireAdminSession } from "@/lib/admin-auth";
 import { adminAuth } from "@/lib/firebase-admin";
-import { adminDb, errorResponse } from "@/lib/server-auth";
+import { adminDb, errorResponse, poolBannedUserIds, type PoolBanScope } from "@/lib/server-auth";
+import {
+  banRecordId,
+  poolDisplayCode,
+  poolDisplayName,
+  USER_BANS_COLLECTION,
+  type UserBanRecord,
+} from "@/lib/pool-bans";
+
+/** One active pool ban shown on the admin users page. */
+export interface AdminPoolBan {
+  scope: PoolBanScope;
+  poolId: string;
+  poolCode: string;
+  poolName: string;
+  reason: string;
+  bannedBy: "admin" | "commissioner";
+  bannedAt: string | null;
+}
 
 export interface AdminUserData {
   id: string;
@@ -13,6 +31,11 @@ export interface AdminUserData {
   emailVerified: boolean;
   disabled: boolean;
   banned: boolean;
+  /** Reason given for a site-wide ban ("" if none or not banned). */
+  banReason: string;
+  bannedAt: string | null;
+  /** Active bans from individual leagues, squares boards and bracket pools. */
+  poolBans: AdminPoolBan[];
   createdAt: string;
   lastSignInTime: string | null;
   leagues: {
@@ -51,6 +74,7 @@ export async function GET(request: Request) {
       bracketMembershipsSnap,
       squaresPoolsSnap,
       squaresMembershipsSnap,
+      banRecordsSnap,
     ] = await Promise.all([
       listAllAuthUsers().catch((err) => {
         console.warn("Failed to list auth users:", err);
@@ -63,7 +87,34 @@ export async function GET(request: Request) {
       db.collection("bracket_memberships").get(),
       db.collection("squares_pools").get(),
       db.collection("squares_memberships").get(),
+      db.collection(USER_BANS_COLLECTION).get(),
     ]);
+
+    // Pool bans: the pool documents' bannedUserIds lists are what's enforced; ban records add the
+    // reason. A ban without a record (placed before records existed) still shows, with no reason.
+    const banRecords = new Map<string, UserBanRecord>();
+    banRecordsSnap.forEach((doc) => banRecords.set(doc.id, doc.data() as UserBanRecord));
+    const userPoolBans: Record<string, AdminPoolBan[]> = {};
+    const collectPoolBans = (scope: PoolBanScope, snap: FirebaseFirestore.QuerySnapshot) => {
+      snap.forEach((doc) => {
+        const data = doc.data();
+        for (const uid of poolBannedUserIds(data)) {
+          const rec = banRecords.get(banRecordId(scope, doc.id, uid));
+          (userPoolBans[uid] ||= []).push({
+            scope,
+            poolId: doc.id,
+            poolCode: poolDisplayCode(scope, doc.id, data),
+            poolName: poolDisplayName(scope, doc.id, data),
+            reason: rec?.reason || "",
+            bannedBy: rec?.bannedBy || "commissioner",
+            bannedAt: rec?.bannedAt || null,
+          });
+        }
+      });
+    };
+    collectPoolBans("league", leaguesSnap);
+    collectPoolBans("squares", squaresPoolsSnap);
+    collectPoolBans("bracket", bracketPoolsSnap);
 
     type PoolEntry = AdminUserData["leagues"][number];
     const userPoolsMap: Record<string, Map<string, PoolEntry>> = {};
@@ -266,6 +317,9 @@ export async function GET(request: Request) {
         emailVerified: authUser.emailVerified,
         disabled: authUser.disabled,
         banned: isBanned,
+        banReason: isBanned ? fsUser.banReason || "" : "",
+        bannedAt: isBanned ? fsUser.bannedAt || null : null,
+        poolBans: userPoolBans[authUser.uid] || [],
         createdAt,
         lastSignInTime: authUser.metadata.lastSignInTime || null,
         leagues: userMembershipsMap[authUser.uid] || [],
@@ -290,6 +344,9 @@ export async function GET(request: Request) {
           emailVerified: false,
           disabled: isBanned,
           banned: isBanned,
+          banReason: isBanned ? fsUser.banReason || "" : "",
+          bannedAt: isBanned ? fsUser.bannedAt || null : null,
+          poolBans: userPoolBans[docId] || [],
           createdAt: fsUser.createdAt || new Date().toISOString(),
           lastSignInTime: null,
           leagues: userMembershipsMap[docId] || [],

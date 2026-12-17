@@ -8,6 +8,7 @@ import {
   HttpError,
 } from "@/lib/server-auth";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { banRecordId, USER_BANS_COLLECTION, type UserBanRecord } from "@/lib/pool-bans";
 
 export async function POST(
   request: Request,
@@ -22,7 +23,7 @@ export async function POST(
       throw new HttpError(404, "League not found");
     }
 
-    await requireCommissioner(leagueId, caller.uid);
+    const { league: leagueData } = await requireCommissioner(leagueId, caller.uid);
 
     const body = await request.json();
     const { userId } = body || {};
@@ -43,6 +44,19 @@ export async function POST(
     batch.update(leagueRef, {
       bannedUserIds: FieldValue.arrayUnion(userId),
     });
+
+    // Record who placed the ban so the admin users page can show and lift it
+    const record: UserBanRecord = {
+      userId,
+      scope: "league",
+      poolId: leagueId,
+      poolCode: leagueId,
+      poolName: leagueData.name || leagueData.settings?.leagueName || `League #${leagueId}`,
+      reason: "Banned by the league commissioner",
+      bannedBy: "commissioner",
+      bannedAt: new Date().toISOString(),
+    };
+    batch.set(db.collection(USER_BANS_COLLECTION).doc(banRecordId("league", leagueId, userId)), record);
 
     // 2. Remove membership from this league
     const membershipId = `${leagueId}_${userId}`;

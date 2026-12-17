@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireVerifiedUser, adminDb, HttpError } from "@/lib/server-auth";
+import { requireVerifiedUser, adminDb, HttpError, assertNotBannedFromPool } from "@/lib/server-auth";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { extractSquaresCode } from "@/lib/squares-validation";
 
@@ -73,6 +73,7 @@ export async function POST(request: Request) {
     }
 
     const poolData = poolDoc.data()!;
+    assertNotBannedFromPool(poolData, caller.uid, "squares");
     const poolId = poolDoc.id;
     const board = poolData.board || {};
     const isCreator = poolData.creatorUserId === caller.uid;

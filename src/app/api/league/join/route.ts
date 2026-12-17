@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireVerifiedUser, adminDb, errorResponse, HttpError } from "@/lib/server-auth";
+import { requireVerifiedUser, adminDb, errorResponse, HttpError, assertNotBannedFromPool } from "@/lib/server-auth";
 import { verifyLeaguePassword, hashLeaguePassword } from "@/lib/league-password";
 import { enforceRateLimit, getClientIp, peekRateLimit, recordFailure, clearRateLimit } from "@/lib/rate-limit";
 
@@ -38,9 +38,7 @@ export async function POST(request: Request) {
 
     const leagueData = leagueDoc.data()!;
 
-    if (Array.isArray(leagueData.bannedUserIds) && leagueData.bannedUserIds.includes(caller.uid)) {
-      throw new HttpError(403, "You have been removed and banned from this league by the commissioner.");
-    }
+    assertNotBannedFromPool(leagueData, caller.uid, "league");
 
     const requiredPassword = leagueData.settings?.leaguePassword;
 

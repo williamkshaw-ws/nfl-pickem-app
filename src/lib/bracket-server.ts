@@ -1,3 +1,4 @@
+import { assertNotBannedFromPool } from "@/lib/server-auth";
 import {
   rankBracketParticipants,
   sanitizeBracketLeaderboardForCaller,
@@ -320,6 +321,7 @@ export async function loadBracketPoolPayload(
   }
 
   const poolData = poolDoc.data() as BracketPool;
+  assertNotBannedFromPool(poolData, caller?.uid, "bracket");
   const poolId = poolDoc.id;
   const storedResults = poolData.results || {};
   const isOwner = caller ? caller.uid === poolData.creatorUserId : false;

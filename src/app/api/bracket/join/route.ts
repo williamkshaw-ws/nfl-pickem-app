@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireVerifiedUser, adminDb, HttpError } from "@/lib/server-auth";
+import { requireVerifiedUser, adminDb, HttpError, assertNotBannedFromPool } from "@/lib/server-auth";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { extractBracketCode } from "@/lib/playoff-bracket";
 
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
     }
 
     const poolData = poolDoc.data()!;
+    assertNotBannedFromPool(poolData, caller.uid, "bracket");
     const poolId = poolDoc.id;
     const isCreator = poolData.creatorUserId === caller.uid;
     const now = new Date().toISOString();

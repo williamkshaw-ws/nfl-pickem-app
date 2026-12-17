@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, HttpError } from "@/lib/server-auth";
+import { adminDb, requireUser, HttpError, PoolBanError, assertNotBannedFromPool } from "@/lib/server-auth";
 import { validateAndSanitizeBoard } from "@/lib/squares-validation";
 import { resolveSquaresLiveScore, applyLiveQuartersToBoard } from "@/lib/squares-live-score";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -88,6 +88,8 @@ export async function GET(
     let callerUser = null;
     try {
       callerUser = await requireUser(request);
+      // A user banned from this board can't view it while signed in
+      assertNotBannedFromPool(data, callerUser.uid, "squares");
       if (callerUser && callerUser.uid) {
         if (data?.creatorUserId) {
           isCreator = data.creatorUserId === callerUser.uid;
@@ -128,7 +130,8 @@ export async function GET(
           );
         }
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof PoolBanError) throw err;
       // Unauthenticated viewers are permitted
       if (!data?.creatorUserId && data?.ownerKey && headerKey && headerKey === data.ownerKey) {
         isCreator = true;
@@ -244,6 +247,8 @@ export async function POST(
     } catch {
       // Unauthenticated caller - check legacy ownerKey fallback below
     }
+
+    if (caller) assertNotBannedFromPool(docData, caller.uid, "squares");
 
     // Authorization checks:
     if (docData?.creatorUserId) {

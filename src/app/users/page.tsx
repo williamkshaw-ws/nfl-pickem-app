@@ -40,6 +40,28 @@ interface LeagueEnrollment {
   joinedAt?: string;
 }
 
+type PoolBanScope = "league" | "squares" | "bracket";
+
+interface PoolBan {
+  scope: PoolBanScope;
+  poolId: string;
+  poolCode: string;
+  poolName: string;
+  reason: string;
+  bannedBy: "admin" | "commissioner";
+  bannedAt: string | null;
+}
+
+const SCOPE_LABEL: Record<PoolBanScope, string> = {
+  league: "Pick'em",
+  squares: "Squares",
+  bracket: "Bracket",
+};
+
+/** The admin list tags pick'em and survivor leagues "pickem"; the ban API calls that scope "league". */
+const scopeForPoolType = (type: LeagueEnrollment["type"]): PoolBanScope =>
+  type === "squares" ? "squares" : type === "bracket" ? "bracket" : "league";
+
 interface AdminUser {
   id: string;
   uid: string;
@@ -49,6 +71,9 @@ interface AdminUser {
   emailVerified: boolean;
   disabled: boolean;
   banned: boolean;
+  banReason?: string;
+  bannedAt?: string | null;
+  poolBans?: PoolBan[];
   createdAt: string;
   lastSignInTime: string | null;
   leagues: LeagueEnrollment[];
@@ -79,6 +104,11 @@ export default function AdminUsersPage() {
 
   // Action state (Ban / Delete modals)
   const [userToBan, setUserToBan] = useState<AdminUser | null>(null);
+  // Ban form: whole site, one of the user's pools ("scope:id"), or another pool by code
+  const [banTarget, setBanTarget] = useState<string>("site");
+  const [otherPoolScope, setOtherPoolScope] = useState<PoolBanScope>("league");
+  const [otherPoolCode, setOtherPoolCode] = useState("");
+  const [banReason, setBanReason] = useState("");
   const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionToast, setActionToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
@@ -178,25 +208,86 @@ export default function AdminUsersPage() {
     }
   };
 
-  const handleBanOrUnban = async (user: AdminUser, shouldBan: boolean) => {
+  const openBanModal = (user: AdminUser) => {
+    setUserToBan(user);
+    setBanTarget("site");
+    setOtherPoolScope("league");
+    setOtherPoolCode("");
+    setBanReason("");
+  };
+
+  /** Resolves the ban form into the API's scope + pool id. */
+  const banSelection = (): { scope: "site" | PoolBanScope; poolId?: string } | null => {
+    if (banTarget === "site") return { scope: "site" };
+    if (banTarget === "other") {
+      const code = otherPoolCode.trim();
+      return code ? { scope: otherPoolScope, poolId: code } : null;
+    }
+    const sep = banTarget.indexOf(":");
+    return { scope: banTarget.slice(0, sep) as PoolBanScope, poolId: banTarget.slice(sep + 1) };
+  };
+
+  const postUserAction = async (payload: Record<string, unknown>, fallbackError: string) => {
+    const res = await fetch("/api/admin/users/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || fallbackError);
+    return data as { message?: string; poolName?: string };
+  };
+
+  const handleBan = async () => {
+    if (!userToBan) return;
+    const selection = banSelection();
+    if (!selection) {
+      showToast("Enter the pool code to ban this user from.", "error");
+      return;
+    }
     setActionLoading(true);
     try {
-      const res = await fetch("/api/admin/users/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: user.uid,
-          action: shouldBan ? "ban" : "unban",
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `Failed to ${shouldBan ? "ban" : "unban"} user`);
-      }
-
-      showToast(shouldBan ? `@${user.username} has been banned.` : `@${user.username} has been unbanned.`);
+      const data = await postUserAction(
+        { userId: userToBan.uid, action: "ban", ...selection, reason: banReason.trim() },
+        "Failed to ban user"
+      );
+      showToast(
+        selection.scope === "site"
+          ? `@${userToBan.username} has been banned from the site.`
+          : `@${userToBan.username} has been banned from ${data.poolName || "that pool"}.`
+      );
       setUserToBan(null);
+      await fetchUsers();
+    } catch (caught) {
+      const err = caught as AppError;
+      showToast(err.message || "Action failed", "error");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleUnbanSite = async (user: AdminUser) => {
+    setActionLoading(true);
+    try {
+      await postUserAction({ userId: user.uid, action: "unban", scope: "site" }, "Failed to unban user");
+      showToast(`@${user.username} has been unbanned from the site.`);
+      await fetchUsers();
+    } catch (caught) {
+      const err = caught as AppError;
+      showToast(err.message || "Action failed", "error");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleUnbanPool = async (user: AdminUser, ban: PoolBan) => {
+    setActionLoading(true);
+    try {
+      await postUserAction(
+        { userId: user.uid, action: "unban", scope: ban.scope, poolId: ban.poolId },
+        "Failed to lift ban"
+      );
+      showToast(`@${user.username} has been unbanned from ${ban.poolName}.`);
       await fetchUsers();
     } catch (caught) {
       const err = caught as AppError;
@@ -242,7 +333,7 @@ export default function AdminUsersPage() {
       if (filterTab === "verified" && !u.emailVerified) return false;
       if (filterTab === "unverified" && u.emailVerified) return false;
       if (filterTab === "leagues" && u.leagues.length === 0) return false;
-      if (filterTab === "banned" && !u.banned && !u.disabled) return false;
+      if (filterTab === "banned" && !u.banned && !u.disabled && !u.poolBans?.length) return false;
 
       // Search query
       if (!searchQuery.trim()) return true;
@@ -266,7 +357,7 @@ export default function AdminUsersPage() {
     const total = users.length;
     const verified = users.filter((u) => u.emailVerified).length;
     const inLeagues = users.filter((u) => u.leagues.length > 0).length;
-    const banned = users.filter((u) => u.banned || u.disabled).length;
+    const banned = users.filter((u) => u.banned || u.disabled || (u.poolBans?.length ?? 0) > 0).length;
     return { total, verified, inLeagues, banned };
   }, [users]);
 
@@ -791,17 +882,52 @@ export default function AdminUsersPage() {
 
                         {/* Status */}
                         <td className="py-4 px-4">
-                          {isBanned ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">
-                              <ShieldAlert className="w-3 h-3" />
-                              Banned
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                              <ShieldCheck className="w-3 h-3" />
-                              Active
-                            </span>
-                          )}
+                          <div className="space-y-1.5 max-w-[240px]">
+                            {isBanned ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
+                                title={user.banReason ? `Reason: ${user.banReason}` : undefined}
+                              >
+                                <ShieldAlert className="w-3 h-3" />
+                                Banned from site
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                <ShieldCheck className="w-3 h-3" />
+                                Active
+                              </span>
+                            )}
+                            {isBanned && user.banReason && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                Reason: {user.banReason}
+                              </p>
+                            )}
+                            {(user.poolBans || []).map((ban) => (
+                              <div
+                                key={`${ban.scope}:${ban.poolId}`}
+                                className="flex items-start gap-1.5 px-2 py-1 rounded-lg bg-red-500/5 border border-red-500/20 text-[11px] text-red-700 dark:text-red-300"
+                              >
+                                <Ban className="w-3 h-3 shrink-0 mt-0.5" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold truncate" title={`${SCOPE_LABEL[ban.scope]}: ${ban.poolName} (#${ban.poolCode})`}>
+                                    {SCOPE_LABEL[ban.scope]}: {ban.poolName}
+                                  </div>
+                                  <div className="text-slate-500 dark:text-slate-400 leading-snug">
+                                    {ban.reason || (ban.bannedBy === "commissioner" ? "Banned by the commissioner" : "No reason given")}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUnbanPool(user, ban)}
+                                  disabled={actionLoading}
+                                  className="shrink-0 px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-slate-900/60 border border-red-500/20 font-semibold hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                                  title={`Lift the ban from ${ban.poolName}`}
+                                >
+                                  Unban
+                                </button>
+                              </div>
+                            ))}
+                          </div>
                         </td>
 
                         {/* Actions (Ban / Delete) */}
@@ -810,20 +936,20 @@ export default function AdminUsersPage() {
                             {/* Ban or Unban button */}
                             {isBanned ? (
                               <button
-                                onClick={() => handleBanOrUnban(user, false)}
+                                onClick={() => handleUnbanSite(user)}
                                 disabled={actionLoading}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                                title="Unban user and allow login"
+                                title="Lift the site-wide ban and allow login"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>Unban</span>
                               </button>
                             ) : (
                               <button
-                                onClick={() => setUserToBan(user)}
+                                onClick={() => openBanModal(user)}
                                 disabled={actionLoading}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                                title="Ban user from logging in"
+                                title="Ban from the site or from one pool"
                               >
                                 <Ban className="w-3.5 h-3.5" />
                                 <span>Ban</span>
@@ -852,62 +978,154 @@ export default function AdminUsersPage() {
         </div>
       </main>
 
-      {/* Confirmation Modal: Ban User */}
-      {userToBan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Ban className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                Ban Account: @{userToBan.username}?
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                Banning will immediately disable{" "}
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {userToBan.email}
-                </span>{" "}
-                from signing into PocketPicks, revoke their active login tokens, and remove their active pool memberships and picks. You can unban this account anytime from this directory.
-              </p>
-            </div>
-            {userToBan.leagues.some((l) => l.role === "commissioner") && (
-              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2">
-                <Crown className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  This user is commissioner of{" "}
-                  <strong>
-                    {userToBan.leagues
-                      .filter((l) => l.role === "commissioner")
-                      .map((l) => l.name)
-                      .join(", ")}
-                  </strong>
-                  . The commissioner role will automatically be assigned to the next member in each pool (or deleted if no other members remain).
-                </span>
+      {/* Ban User: whole site or one pool, with a reason */}
+      {userToBan && (() => {
+        const isSiteBan = banTarget === "site";
+        const selection = banSelection();
+        const bannedPoolKeys = new Set((userToBan.poolBans || []).map((b) => `${b.scope}:${b.poolCode}`));
+        const poolOptions = userToBan.leagues.filter(
+          (l) => !bannedPoolKeys.has(`${scopeForPoolType(l.type)}:${l.id}`)
+        );
+        const selectedPool = !isSiteBan && banTarget !== "other"
+          ? poolOptions.find((l) => `${scopeForPoolType(l.type)}:${l.id}` === banTarget)
+          : undefined;
+        const commishPools = isSiteBan
+          ? userToBan.leagues.filter((l) => l.role === "commissioner")
+          : selectedPool?.role === "commissioner"
+          ? [selectedPool]
+          : [];
+        const fieldClass =
+          "w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/40";
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Ban className="w-6 h-6" />
               </div>
-            )}
-            <div className="pt-2 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setUserToBan(null)}
-                disabled={actionLoading}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBanOrUnban(userToBan, true)}
-                disabled={actionLoading}
-                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-amber-600/20 flex items-center gap-1.5 transition-all cursor-pointer"
-              >
-                {actionLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Confirm Ban</span>
-              </button>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                  Ban @{userToBan.username}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{userToBan.email}</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="ban-target" className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Ban from
+                </label>
+                <select
+                  id="ban-target"
+                  value={banTarget}
+                  onChange={(e) => setBanTarget(e.target.value)}
+                  disabled={actionLoading}
+                  className={fieldClass}
+                >
+                  <option value="site">Entire site (can&apos;t sign in)</option>
+                  {poolOptions.map((l) => {
+                    const scope = scopeForPoolType(l.type);
+                    return (
+                      <option key={`${scope}:${l.id}`} value={`${scope}:${l.id}`}>
+                        {SCOPE_LABEL[scope]}: {l.name} (#{l.id}){l.role === "commissioner" ? " (commissioner)" : ""}
+                      </option>
+                    );
+                  })}
+                  <option value="other">Another pool, by code…</option>
+                </select>
+              </div>
+
+              {banTarget === "other" && (
+                <div className="grid grid-cols-[auto_1fr] gap-2">
+                  <select
+                    aria-label="Pool type"
+                    value={otherPoolScope}
+                    onChange={(e) => setOtherPoolScope(e.target.value as PoolBanScope)}
+                    disabled={actionLoading}
+                    className={fieldClass}
+                  >
+                    <option value="league">Pick&apos;em / Survivor</option>
+                    <option value="squares">Squares</option>
+                    <option value="bracket">Bracket</option>
+                  </select>
+                  <input
+                    aria-label="Pool code"
+                    value={otherPoolCode}
+                    onChange={(e) => setOtherPoolCode(e.target.value)}
+                    placeholder="League or join code"
+                    disabled={actionLoading}
+                    className={fieldClass}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label htmlFor="ban-reason" className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Reason
+                </label>
+                <textarea
+                  id="ban-reason"
+                  value={banReason}
+                  onChange={(e) => setBanReason(e.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  placeholder="Why is this user being banned? Only admins see this."
+                  disabled={actionLoading}
+                  className={`${fieldClass} resize-none`}
+                />
+              </div>
+
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                {isSiteBan ? (
+                  <>
+                    They won&apos;t be able to sign in to PocketPicks. Their login tokens are revoked and they&apos;re removed from every pool, along with their picks.
+                  </>
+                ) : (
+                  <>
+                    {selection?.scope === "squares"
+                      ? "They'll be removed from this board and blocked from rejoining or viewing it while signed in. Squares already filled in with their name stay for the commissioner to manage."
+                      : selection?.scope === "bracket"
+                      ? "Their bracket entry will be removed and they'll be blocked from rejoining, picking or viewing this pool while signed in."
+                      : "They'll be removed from this league along with their picks, and blocked from rejoining, picking or viewing it while signed in."}{" "}
+                    The rest of their account is untouched.
+                  </>
+                )}{" "}
+                You can lift the ban from this page at any time; removed picks don&apos;t come back.
+              </p>
+
+              {commishPools.length > 0 && (
+                <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2">
+                  <Crown className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    This user is commissioner of{" "}
+                    <strong>{commishPools.map((l) => l.name).join(", ")}</strong>
+                    . The commissioner role will automatically be assigned to the next member (or the pool deleted if no other members remain).
+                  </span>
+                </div>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setUserToBan(null)}
+                  disabled={actionLoading}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBan}
+                  disabled={actionLoading || !selection}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-md shadow-amber-600/20 flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  {actionLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSiteBan ? "Ban from site" : "Ban from pool"}</span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Confirmation Modal: Delete User */}
       {userToDelete && (
