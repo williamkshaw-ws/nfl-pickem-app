@@ -3,8 +3,8 @@ import { requireAdminSession } from "@/lib/admin-auth";
 
 export async function GET(request: Request) {
   try {
-    await requireAdminSession(request);
-    return NextResponse.json({ authenticated: true });
+    const session = await requireAdminSession(request);
+    return NextResponse.json({ authenticated: true, username: session.username, role: session.role });
   } catch {
     return NextResponse.json({ authenticated: false }, { status: 401 });
   }

@@ -33,6 +33,7 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 import Link from "next/link";
 import type { AppError } from "@/lib/errors";
+import AdminAccountsPanel from "@/components/AdminAccountsPanel";
 
 interface LeagueEnrollment {
   id: string;
@@ -101,6 +102,8 @@ export default function AdminUsersPage() {
   // Admin auth state
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  // Who is signed in: the owner (environment login) or one of the admins they added
+  const [adminSession, setAdminSession] = useState<{ username: string; role: "owner" | "admin" } | null>(null);
 
   // Login form state
   const [usernameInput, setUsernameInput] = useState("");
@@ -175,6 +178,8 @@ export default function AdminUsersPage() {
     try {
       const res = await fetch("/api/admin/check");
       if (res.ok) {
+        const data = await res.json();
+        setAdminSession(data.username ? { username: data.username, role: data.role } : null);
         setIsAuthenticated(true);
         fetchUsers();
       } else {
@@ -213,6 +218,7 @@ export default function AdminUsersPage() {
         throw new Error(data.error || "Invalid admin credentials");
       }
 
+      setAdminSession(data.username ? { username: data.username, role: data.role } : null);
       setIsAuthenticated(true);
       fetchUsers();
     } catch (caught) {
@@ -233,6 +239,7 @@ export default function AdminUsersPage() {
       setUsernameInput("");
       setPasswordInput("");
       setUsers([]);
+      setAdminSession(null);
     }
   };
 
@@ -588,6 +595,12 @@ export default function AdminUsersPage() {
             >
               <RefreshCw className={`w-4 h-4 ${loadingUsers ? "animate-spin text-emerald-500" : ""}`} />
             </button>
+
+            {adminSession && (
+              <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                Signed in as <span className="font-semibold text-slate-800 dark:text-slate-200">{adminSession.username}</span>
+              </span>
+            )}
 
             {/* Admin Logout */}
             <button
@@ -1012,6 +1025,8 @@ export default function AdminUsersPage() {
             </div>
           )}
         </div>
+        {adminSession?.role === "owner" && <AdminAccountsPanel onToast={showToast} />}
+
         {/* Ban audit log */}
         <div className="mt-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-sm overflow-hidden">
           <button

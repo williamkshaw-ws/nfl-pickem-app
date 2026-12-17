@@ -36,8 +36,8 @@ async function deleteDocsInChunks(
 
 export async function POST(request: Request) {
   try {
-    const adminName = await requireAdminSession(request);
-    const actor: BanActor = { type: "admin", id: adminName, name: adminName };
+    const admin = await requireAdminSession(request);
+    const actor: BanActor = { type: "admin", id: admin.username, name: admin.username };
 
     const body = await request.json();
     const { userId, action } = body || {};

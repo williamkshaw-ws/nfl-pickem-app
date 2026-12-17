@@ -4,11 +4,21 @@ import {
   ADMIN_PASSWORD,
   ADMIN_COOKIE_NAME,
   ADMIN_SESSION_MAX_AGE_SECONDS,
+  ADMIN_ACCOUNTS_COLLECTION,
+  adminAccountId,
   createAdminToken,
+  hashAdminPassword,
   isAdminConfigured,
+  isOwnerUsername,
   timingSafeStringEqual,
+  verifyAdminPassword,
+  type AdminAccount,
+  type AdminSession,
 } from "@/lib/admin-auth";
-import { errorResponse, HttpError } from "@/lib/server-auth";
+import { adminDb, errorResponse, HttpError } from "@/lib/server-auth";
+
+// Compared against when no such admin exists, so a wrong username costs the same time as a wrong password
+const DUMMY_HASH = hashAdminPassword("not-a-real-admin-password");
 import {
   getClientIp,
   enforceRateLimit,
@@ -48,20 +58,32 @@ export async function POST(request: Request) {
       throw new HttpError(400, "Username and password are required");
     }
 
-    // Check credentials against the specified admin credentials in constant time
-    const userMatches = timingSafeStringEqual(username.trim(), ADMIN_USERNAME);
-    const passMatches = timingSafeStringEqual(password, ADMIN_PASSWORD);
-    if (!userMatches || !passMatches) {
+    // The owner signs in with the environment credentials (checked in constant time);
+    // everyone else with their own admin account.
+    let session: AdminSession | null = null;
+    if (isOwnerUsername(username)) {
+      const userMatches = timingSafeStringEqual(username.trim(), ADMIN_USERNAME);
+      const passMatches = timingSafeStringEqual(password, ADMIN_PASSWORD);
+      if (userMatches && passMatches) session = { username: ADMIN_USERNAME, role: "owner" };
+    } else if (username.trim().length <= 64) {
+      const snap = await adminDb().collection(ADMIN_ACCOUNTS_COLLECTION).doc(adminAccountId(username)).get();
+      const account = snap.data() as AdminAccount | undefined;
+      const ok = verifyAdminPassword(password, account?.passwordHash || DUMMY_HASH);
+      if (account && ok) session = { username: account.username, role: "admin" };
+    }
+    if (!session) {
       await sharedLimitReached(failKey, MAX_FAILED_ATTEMPTS, LOGIN_WINDOW_MS);
       throw new HttpError(401, "Invalid admin username or password");
     }
 
     await clearSharedRateLimit(failKey);
-    const token = createAdminToken();
+    const token = createAdminToken(session);
 
     const response = NextResponse.json({
       success: true,
       message: "Admin session authenticated",
+      username: session.username,
+      role: session.role,
     });
 
     response.cookies.set(ADMIN_COOKIE_NAME, token, {

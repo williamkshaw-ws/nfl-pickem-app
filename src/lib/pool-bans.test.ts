@@ -25,7 +25,7 @@ vi.mock("@/lib/firebase-admin", () => ({
   },
 }));
 
-vi.mock("@/lib/admin-auth", () => ({ requireAdminSession: async () => "bill-admin" }));
+vi.mock("@/lib/admin-auth", () => ({ requireAdminSession: async () => ({ username: "bill-admin", role: "owner" }) }));
 
 const { banUserFromPool, unbanUserFromPool, describeUser } = await import("@/lib/pool-bans");
 const { requireMember } = await import("@/lib/server-auth");
