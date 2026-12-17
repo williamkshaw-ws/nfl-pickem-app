@@ -145,16 +145,46 @@ export function LandingPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showJoinModal, showCreateModal, showLoginModal]);
 
-  // iPhone Safari can bring the page back (reload or back button) with the
-  // cursor still in a text box, which zooms in. Start with nothing focused.
+  // Safari (phone and desktop) can put the cursor in the hero code box on
+  // load, which scrolls the page down to it. Until the visitor touches,
+  // clicks or types, undo any such focus and put the scroll back.
   useEffect(() => {
-    const clearFocus = () => {
-      const el = document.activeElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.blur();
+    let interacted = false;
+    let lastY = window.scrollY;
+    const isTextBox = (el: Element | null) =>
+      el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+    const onInteract = () => {
+      interacted = true;
     };
-    clearFocus();
-    window.addEventListener("pageshow", clearFocus);
-    return () => window.removeEventListener("pageshow", clearFocus);
+    const onScroll = () => {
+      if (!isTextBox(document.activeElement)) lastY = window.scrollY;
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (interacted || !isTextBox(e.target as Element)) return;
+      (e.target as HTMLElement).blur();
+      const y = lastY;
+      requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" }));
+    };
+    const onPageShow = () => {
+      interacted = false;
+      if (isTextBox(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    };
+    if (isTextBox(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    const opts = { capture: true, passive: true } as const;
+    window.addEventListener("pointerdown", onInteract, opts);
+    window.addEventListener("touchstart", onInteract, opts);
+    window.addEventListener("keydown", onInteract, opts);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("focusin", onFocusIn, true);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pointerdown", onInteract, opts);
+      window.removeEventListener("touchstart", onInteract, opts);
+      window.removeEventListener("keydown", onInteract, opts);
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("focusin", onFocusIn, true);
+      window.removeEventListener("pageshow", onPageShow);
+    };
   }, []);
 
   useEffect(() => {
@@ -851,6 +881,10 @@ export function LandingPage() {
                   maxLength={30}
                   value={heroCode}
                   onChange={(e) => setHeroCode(e.target.value.toUpperCase())}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-label="Pool code"
                   placeholder="Enter 5-digit code..."
                   className="w-full sm:w-48 px-3 py-1.5 text-base sm:text-sm font-mono font-bold bg-transparent text-slate-900 dark:text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none uppercase"
                 />
