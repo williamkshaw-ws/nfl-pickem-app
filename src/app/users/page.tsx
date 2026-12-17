@@ -125,6 +125,7 @@ export default function AdminUsersPage() {
   const [otherPoolScope, setOtherPoolScope] = useState<PoolBanScope>("league");
   const [otherPoolCode, setOtherPoolCode] = useState("");
   const [banReason, setBanReason] = useState("");
+  const [banError, setBanError] = useState("");
   const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [banLog, setBanLog] = useState<BanAuditEntry[]>([]);
@@ -237,6 +238,7 @@ export default function AdminUsersPage() {
     setOtherPoolScope("league");
     setOtherPoolCode("");
     setBanReason("");
+    setBanError("");
   };
 
   /** Resolves the ban form into the API's scope + pool id. */
@@ -265,9 +267,14 @@ export default function AdminUsersPage() {
     if (!userToBan) return;
     const selection = banSelection();
     if (!selection) {
-      showToast("Enter the pool code to ban this user from.", "error");
+      setBanError("Enter the pool code to ban this user from.");
       return;
     }
+    if (banReason.trim().length < 3) {
+      setBanError("Please give a reason for the ban.");
+      return;
+    }
+    setBanError("");
     setActionLoading(true);
     try {
       const data = await postUserAction(
@@ -283,7 +290,8 @@ export default function AdminUsersPage() {
       await fetchUsers();
     } catch (caught) {
       const err = caught as AppError;
-      showToast(err.message || "Action failed", "error");
+      // Shown inside the ban dialog, which would otherwise cover a toast
+      setBanError(err.message || "Action failed");
     } finally {
       setActionLoading(false);
     }
@@ -491,7 +499,7 @@ export default function AdminUsersPage() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white transition-colors pb-16">
       {/* Toast Notification */}
       {actionToast && (
-        <div className="fixed top-5 right-5 z-50 animate-in fade-in slide-in-from-top-3 duration-200">
+        <div className="fixed top-5 right-5 z-[60] animate-in fade-in slide-in-from-top-3 duration-200">
           <div
             className={`px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-semibold border ${
               actionToast.type === "success"
@@ -1166,7 +1174,17 @@ export default function AdminUsersPage() {
                   disabled={actionLoading}
                   className={`${fieldClass} resize-none`}
                 />
+                {banReason.trim().length < 3 && (
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500">Required before you can ban.</p>
+                )}
               </div>
+
+              {banError && (
+                <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-xs font-medium text-red-700 dark:text-red-400 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{banError}</span>
+                </div>
+              )}
 
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 {isSiteBan ? (
