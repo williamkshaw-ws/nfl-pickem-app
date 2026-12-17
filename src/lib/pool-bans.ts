@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import {
   HttpError,
   poolBannedUserIds,
@@ -27,7 +28,60 @@ export const POOL_COLLECTION: Record<PoolBanScope, string> = {
 };
 
 export const USER_BANS_COLLECTION = "user_bans";
+/** Append-only trail of every ban and unban: who did it, to whom, where and why. */
+export const BAN_AUDIT_COLLECTION = "ban_audit_log";
 export const MAX_BAN_REASON_LENGTH = 500;
+
+/** Who placed or lifted a ban: an admin (by admin username) or a league commissioner (by uid). */
+export interface BanActor {
+  type: "admin" | "commissioner";
+  id: string;
+  name: string;
+}
+
+export interface BanAuditEntry {
+  action: "ban" | "unban";
+  scope: BanScope;
+  userId: string;
+  /** The user's @username (or name) when the entry was written, so the log reads well after deletion. */
+  userLabel: string;
+  poolId: string;
+  poolCode: string;
+  poolName: string;
+  reason: string;
+  actorType: BanActor["type"];
+  actorId: string;
+  actorName: string;
+  at: string;
+}
+
+/** Writes one audit entry. Ids sort by time, so the newest entries are easy to page through. */
+export async function writeBanAudit(
+  db: FirebaseFirestore.Firestore,
+  entry: Omit<BanAuditEntry, "userLabel" | "actorType" | "actorId" | "actorName" | "at"> & {
+    actor: BanActor;
+    userLabel?: string;
+  }
+): Promise<BanAuditEntry> {
+  let userLabel = entry.userLabel || "";
+  if (!userLabel) {
+    const u = (await db.collection("users").doc(entry.userId).get()).data();
+    userLabel = u?.username ? `@${u.username}` : u?.name || entry.userId;
+  }
+  const at = new Date().toISOString();
+  const { actor, ...rest } = entry;
+  const record: BanAuditEntry = {
+    ...rest,
+    userLabel,
+    actorType: actor.type,
+    actorId: actor.id,
+    actorName: actor.name,
+    at,
+  };
+  const id = `${at}_${crypto.randomBytes(4).toString("hex")}`;
+  await db.collection(BAN_AUDIT_COLLECTION).doc(id).set(record);
+  return record;
+}
 
 export interface UserBanRecord {
   userId: string;
@@ -168,7 +222,7 @@ export interface PoolBanResult {
  */
 export async function banUserFromPool(
   db: FirebaseFirestore.Firestore,
-  opts: { scope: PoolBanScope; poolId: string; userId: string; reason?: string; bannedBy?: "admin" | "commissioner" }
+  opts: { scope: PoolBanScope; poolId: string; userId: string; reason: string; actor: BanActor }
 ): Promise<PoolBanResult> {
   const { scope, userId } = opts;
   const poolDoc = await resolvePoolDoc(db, scope, opts.poolId);
@@ -190,10 +244,20 @@ export async function banUserFromPool(
     poolCode,
     poolName,
     reason: cleanBanReason(opts.reason),
-    bannedBy: opts.bannedBy || "admin",
+    bannedBy: opts.actor.type,
     bannedAt: new Date().toISOString(),
   };
   await db.collection(USER_BANS_COLLECTION).doc(banRecordId(scope, poolId, userId)).set(record);
+  await writeBanAudit(db, {
+    action: "ban",
+    scope,
+    userId,
+    poolId,
+    poolCode,
+    poolName,
+    reason: record.reason,
+    actor: opts.actor,
+  });
 
   let commissionerReassigned = false;
   const fresh = await poolDoc.ref.get();
@@ -216,16 +280,30 @@ export async function banUserFromPool(
 /** Lifts a pool ban. The user can rejoin; their old membership and picks are not restored. */
 export async function unbanUserFromPool(
   db: FirebaseFirestore.Firestore,
-  opts: { scope: PoolBanScope; poolId: string; userId: string }
+  opts: { scope: PoolBanScope; poolId: string; userId: string; reason?: string; actor: BanActor }
 ): Promise<{ poolId: string; poolName: string }> {
   const { scope, userId } = opts;
   const poolDoc = await resolvePoolDoc(db, scope, opts.poolId);
   const recordRef = (poolId: string) => db.collection(USER_BANS_COLLECTION).doc(banRecordId(scope, poolId, userId));
 
+  const audit = (poolId: string, poolCode: string, poolName: string) =>
+    writeBanAudit(db, {
+      action: "unban",
+      scope,
+      userId,
+      poolId,
+      poolCode,
+      poolName,
+      reason: cleanBanReason(opts.reason),
+      actor: opts.actor,
+    });
+
   if (!poolDoc) {
     // The pool is gone (e.g. deleted after the ban); just clear the record.
+    const old = (await recordRef(opts.poolId).get()).data() as UserBanRecord | undefined;
     await recordRef(opts.poolId).delete();
-    return { poolId: opts.poolId, poolName: opts.poolId };
+    await audit(opts.poolId, old?.poolCode || opts.poolId, old?.poolName || opts.poolId);
+    return { poolId: opts.poolId, poolName: old?.poolName || opts.poolId };
   }
 
   const data = poolDoc.data() || {};
@@ -234,5 +312,7 @@ export async function unbanUserFromPool(
     await poolDoc.ref.update({ bannedUserIds: banned.filter((id) => id !== userId) });
   }
   await recordRef(poolDoc.id).delete();
-  return { poolId: poolDoc.id, poolName: poolDisplayName(scope, poolDoc.id, data) };
+  const poolName = poolDisplayName(scope, poolDoc.id, data);
+  await audit(poolDoc.id, poolDisplayCode(scope, poolDoc.id, data), poolName);
+  return { poolId: poolDoc.id, poolName };
 }

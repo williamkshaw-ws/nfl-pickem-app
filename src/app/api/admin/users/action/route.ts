@@ -15,6 +15,8 @@ import {
   isPoolBanScope,
   unbanUserFromPool,
   USER_BANS_COLLECTION,
+  writeBanAudit,
+  type BanActor,
   type UserBanRecord,
 } from "@/lib/pool-bans";
 
@@ -34,7 +36,8 @@ async function deleteDocsInChunks(
 
 export async function POST(request: Request) {
   try {
-    await requireAdminSession(request);
+    const adminName = await requireAdminSession(request);
+    const actor: BanActor = { type: "admin", id: adminName, name: adminName };
 
     const body = await request.json();
     const { userId, action } = body || {};
@@ -51,6 +54,9 @@ export async function POST(request: Request) {
     }
     if (scope !== "site" && action !== "delete" && !poolId) {
       throw new HttpError(400, "Pick the pool to ban this user from");
+    }
+    if (action === "ban" && reason.length < 3) {
+      throw new HttpError(400, "Please give a reason for the ban");
     }
 
     if (!action || !["ban", "unban", "delete"].includes(action)) {
@@ -70,7 +76,7 @@ export async function POST(request: Request) {
           throw new HttpError(404, "User not found");
         });
       }
-      const result = await banUserFromPool(db, { scope, poolId, userId, reason, bannedBy: "admin" });
+      const result = await banUserFromPool(db, { scope, poolId, userId, reason, actor });
       return NextResponse.json({
         success: true,
         ...result,
@@ -81,7 +87,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "unban" && isPoolBanScope(scope)) {
-      const result = await unbanUserFromPool(db, { scope, poolId, userId });
+      const result = await unbanUserFromPool(db, { scope, poolId, userId, reason, actor });
       return NextResponse.json({
         success: true,
         ...result,
@@ -129,13 +135,12 @@ export async function POST(request: Request) {
         console.warn("Firebase Auth disable warning:", authErr);
       }
 
-      // 5. Mark banned in Firestore, with the reason
+      // 5. Mark banned in Firestore. The reason lives in the ban record and the audit log, not here.
       const bannedAt = new Date().toISOString();
       await db.collection("users").doc(userId).set(
         {
           banned: true,
           bannedAt,
-          banReason: reason,
         },
         { merge: true }
       );
@@ -150,6 +155,16 @@ export async function POST(request: Request) {
         bannedAt,
       };
       await db.collection(USER_BANS_COLLECTION).doc(banRecordId("site", "", userId)).set(record);
+      await writeBanAudit(db, {
+        action: "ban",
+        scope: "site",
+        userId,
+        poolId: "",
+        poolCode: "",
+        poolName: "Entire site",
+        reason,
+        actor,
+      });
 
       return NextResponse.json({
         success: true,
@@ -170,12 +185,21 @@ export async function POST(request: Request) {
       await db.collection("users").doc(userId).set(
         {
           banned: false,
-          banReason: "",
           unbannedAt: new Date().toISOString(),
         },
         { merge: true }
       );
       await db.collection(USER_BANS_COLLECTION).doc(banRecordId("site", "", userId)).delete();
+      await writeBanAudit(db, {
+        action: "unban",
+        scope: "site",
+        userId,
+        poolId: "",
+        poolCode: "",
+        poolName: "Entire site",
+        reason,
+        actor,
+      });
 
       return NextResponse.json({
         success: true,

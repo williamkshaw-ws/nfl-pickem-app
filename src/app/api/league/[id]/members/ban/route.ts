@@ -8,7 +8,7 @@ import {
   HttpError,
 } from "@/lib/server-auth";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { banRecordId, USER_BANS_COLLECTION, type UserBanRecord } from "@/lib/pool-bans";
+import { banRecordId, USER_BANS_COLLECTION, writeBanAudit, type UserBanRecord } from "@/lib/pool-bans";
 
 export async function POST(
   request: Request,
@@ -73,6 +73,22 @@ export async function POST(
     picksSnap.docs.forEach((doc) => batch.delete(doc.ref));
 
     await batch.commit();
+
+    const commishProfile = (await db.collection("users").doc(caller.uid).get()).data();
+    await writeBanAudit(db, {
+      action: "ban",
+      scope: "league",
+      userId,
+      poolId: leagueId,
+      poolCode: leagueId,
+      poolName: record.poolName,
+      reason: record.reason,
+      actor: {
+        type: "commissioner",
+        id: caller.uid,
+        name: commishProfile?.username ? `@${commishProfile.username}` : commishProfile?.name || caller.uid,
+      },
+    }).catch((e) => console.warn("Ban audit log warning:", e));
 
     return NextResponse.json({ success: true, banned: true });
   } catch (err) {

@@ -27,6 +27,8 @@ import {
   Ban,
   AlertTriangle,
   Loader2,
+  History,
+  ChevronDown,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import Link from "next/link";
@@ -61,6 +63,20 @@ const SCOPE_LABEL: Record<PoolBanScope, string> = {
 /** The admin list tags pick'em and survivor leagues "pickem"; the ban API calls that scope "league". */
 const scopeForPoolType = (type: LeagueEnrollment["type"]): PoolBanScope =>
   type === "squares" ? "squares" : type === "bracket" ? "bracket" : "league";
+
+interface BanAuditEntry {
+  id: string;
+  action: "ban" | "unban";
+  scope: "site" | PoolBanScope;
+  userId: string;
+  userLabel: string;
+  poolCode: string;
+  poolName: string;
+  reason: string;
+  actorType: "admin" | "commissioner";
+  actorName: string;
+  at: string;
+}
 
 interface AdminUser {
   id: string;
@@ -111,6 +127,8 @@ export default function AdminUsersPage() {
   const [banReason, setBanReason] = useState("");
   const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [banLog, setBanLog] = useState<BanAuditEntry[]>([]);
+  const [banLogOpen, setBanLogOpen] = useState(false);
   const [actionToast, setActionToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
@@ -134,6 +152,11 @@ export default function AdminUsersPage() {
       }
       const data = await res.json();
       setUsers(data.users || []);
+      // The ban log is secondary: load it without holding up the directory
+      fetch("/api/admin/ban-log")
+        .then((r) => (r.ok ? r.json() : { entries: [] }))
+        .then((d) => setBanLog(d.entries || []))
+        .catch(() => {});
     } catch (caught) {
       const err = caught as AppError;
       setFetchError(err.message || "Failed to load users");
@@ -885,15 +908,15 @@ export default function AdminUsersPage() {
                           <div className="space-y-1.5 max-w-[240px]">
                             {isBanned ? (
                               <span
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
                                 title={user.banReason ? `Reason: ${user.banReason}` : undefined}
                               >
-                                <ShieldAlert className="w-3 h-3" />
-                                Banned from site
+                                <ShieldAlert className="w-3 h-3 shrink-0" />
+                                Site ban
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                <ShieldCheck className="w-3 h-3" />
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                <ShieldCheck className="w-3 h-3 shrink-0" />
                                 Active
                               </span>
                             )}
@@ -974,6 +997,76 @@ export default function AdminUsersPage() {
                 </tbody>
               </table>
             </div>
+          )}
+        </div>
+        {/* Ban audit log */}
+        <div className="mt-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-sm overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setBanLogOpen((o) => !o)}
+            className="w-full px-6 py-4 flex items-center justify-between text-left cursor-pointer"
+            aria-expanded={banLogOpen}
+          >
+            <div className="flex items-center gap-2">
+              <History className="w-4 h-4 text-slate-400" />
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">Ban log</h2>
+              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                {banLog.length}
+              </span>
+            </div>
+            <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${banLogOpen ? "rotate-180" : ""}`} />
+          </button>
+          {banLogOpen && (
+            banLog.length === 0 ? (
+              <p className="px-6 pb-6 text-xs text-slate-500 dark:text-slate-400">No bans or unbans recorded yet.</p>
+            ) : (
+              <div className="overflow-x-auto border-t border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/75 dark:bg-slate-950/50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <th className="py-3 px-4 sm:px-6">When</th>
+                      <th className="py-3 px-4">Action</th>
+                      <th className="py-3 px-4">User</th>
+                      <th className="py-3 px-4">Where</th>
+                      <th className="py-3 px-4">Reason</th>
+                      <th className="py-3 px-4 sm:px-6">By</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
+                    {banLog.map((e) => (
+                      <tr key={e.id}>
+                        <td className="py-2.5 px-4 sm:px-6 whitespace-nowrap">
+                          {new Date(e.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap border ${
+                              e.action === "ban"
+                                ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
+                                : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                            }`}
+                          >
+                            {e.action === "ban" ? "Banned" : "Unbanned"}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-emerald-600 dark:text-emerald-400 whitespace-nowrap">{e.userLabel}</td>
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          {e.scope === "site" ? "Entire site" : `${SCOPE_LABEL[e.scope]}: ${e.poolName}`}
+                          {e.scope !== "site" && e.poolCode && (
+                            <span className="ml-1 font-mono text-[10px] text-slate-400">#{e.poolCode}</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 min-w-[200px]">{e.reason || <span className="text-slate-400 italic">None given</span>}</td>
+                        <td className="py-2.5 px-4 sm:px-6 whitespace-nowrap">
+                          {e.actorName}
+                          <span className="ml-1 text-[10px] text-slate-400">({e.actorType})</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           )}
         </div>
       </main>
@@ -1060,7 +1153,7 @@ export default function AdminUsersPage() {
 
               <div className="space-y-1.5">
                 <label htmlFor="ban-reason" className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Reason
+                  Reason <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   id="ban-reason"
@@ -1068,7 +1161,8 @@ export default function AdminUsersPage() {
                   onChange={(e) => setBanReason(e.target.value)}
                   maxLength={500}
                   rows={3}
-                  placeholder="Why is this user being banned? Only admins see this."
+                  placeholder="Why is this user being banned? Required. Only admins see this, in the ban log."
+                  required
                   disabled={actionLoading}
                   className={`${fieldClass} resize-none`}
                 />
@@ -1115,7 +1209,8 @@ export default function AdminUsersPage() {
                 <button
                   type="button"
                   onClick={handleBan}
-                  disabled={actionLoading || !selection}
+                  disabled={actionLoading || !selection || banReason.trim().length < 3}
+                  title={banReason.trim().length < 3 ? "Enter a reason first" : undefined}
                   className="px-4 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-md shadow-amber-600/20 flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   {actionLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

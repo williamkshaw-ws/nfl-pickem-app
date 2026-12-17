@@ -81,8 +81,9 @@ export function verifyAdminToken(token: string | null | undefined): boolean {
 
 /**
  * Checks admin authentication from request cookies. Throws HttpError(401) if not valid.
+ * Returns the admin's username, for audit trails.
  */
-export async function requireAdminSession(request?: Request): Promise<void> {
+export async function requireAdminSession(request?: Request): Promise<string> {
   let token: string | undefined;
 
   if (request) {
@@ -103,4 +104,5 @@ export async function requireAdminSession(request?: Request): Promise<void> {
   if (!verifyAdminToken(token)) {
     throw new HttpError(401, "Admin authorization required");
   }
+  return ADMIN_USERNAME;
 }

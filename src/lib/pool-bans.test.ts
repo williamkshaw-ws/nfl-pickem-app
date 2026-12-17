@@ -25,7 +25,7 @@ vi.mock("@/lib/firebase-admin", () => ({
   },
 }));
 
-vi.mock("@/lib/admin-auth", () => ({ requireAdminSession: async () => {} }));
+vi.mock("@/lib/admin-auth", () => ({ requireAdminSession: async () => "bill-admin" }));
 
 const { banUserFromPool, unbanUserFromPool } = await import("@/lib/pool-bans");
 const { requireMember } = await import("@/lib/server-auth");
@@ -41,8 +41,11 @@ const squaresPost = (await import("@/app/api/squares/[id]/route")).POST;
 const poolMembers = (await import("@/app/api/pool/members/route")).GET;
 const adminAction = (await import("@/app/api/admin/users/action/route")).POST;
 const adminList = (await import("@/app/api/admin/users/route")).GET;
+const banLog = (await import("@/app/api/admin/ban-log/route")).GET;
 
 const db = () => fakeFirestore(cols) as unknown as FirebaseFirestore.Firestore;
+const BY_ADMIN = { reason: "Test reason", actor: { type: "admin" as const, id: "bill-admin", name: "bill-admin" } };
+const auditLog = () => Object.values(cols.ban_audit_log || {});
 
 let ipCounter = 0;
 function req(path: string, opts: { uid?: string; method?: string; body?: unknown } = {}) {
@@ -105,7 +108,7 @@ beforeEach(() => {
 
 describe("banning from one league", () => {
   it("removes the user from that league only and records the reason", async () => {
-    const result = await banUserFromPool(db(), {
+    const result = await banUserFromPool(db(), { ...BY_ADMIN,
       scope: "league",
       poolId: "LG1",
       userId: "alice",
@@ -129,7 +132,7 @@ describe("banning from one league", () => {
   });
 
   it("blocks rejoining, viewing and picking in that league, but not in others", async () => {
-    await banUserFromPool(db(), { scope: "league", poolId: "LG1", userId: "alice" });
+    await banUserFromPool(db(), { ...BY_ADMIN, scope: "league", poolId: "LG1", userId: "alice" });
 
     const join = await leagueJoin(req("/api/league/join", { uid: "alice", body: { code: "LG1" } }));
     expect(join.status).toBe(403);
@@ -153,7 +156,7 @@ describe("banning from one league", () => {
   });
 
   it("hands the commissioner role on when the banned user ran the league", async () => {
-    const result = await banUserFromPool(db(), { scope: "league", poolId: "LG3", userId: "alice" });
+    const result = await banUserFromPool(db(), { ...BY_ADMIN, scope: "league", poolId: "LG3", userId: "alice" });
     expect(result.commissionerReassigned).toBe(true);
     expect(cols.leagues.LG3.commissionerId).toBe("bob");
     expect(cols.memberships.LG3_bob.role).toBe("commissioner");
@@ -161,8 +164,8 @@ describe("banning from one league", () => {
   });
 
   it("lifting the ban lets them rejoin", async () => {
-    await banUserFromPool(db(), { scope: "league", poolId: "LG1", userId: "alice", reason: "x" });
-    await unbanUserFromPool(db(), { scope: "league", poolId: "LG1", userId: "alice" });
+    await banUserFromPool(db(), { ...BY_ADMIN, scope: "league", poolId: "LG1", userId: "alice", reason: "x" });
+    await unbanUserFromPool(db(), { ...BY_ADMIN, ...BY_ADMIN, scope: "league", poolId: "LG1", userId: "alice" });
 
     expect(cols.leagues.LG1.bannedUserIds).toEqual([]);
     expect(cols.user_bans["league__LG1__alice"]).toBeUndefined();
@@ -175,7 +178,7 @@ describe("banning from one league", () => {
 
 describe("banning from one bracket pool", () => {
   it("finds the pool by join code, hands it on and blocks the user", async () => {
-    const result = await banUserFromPool(db(), {
+    const result = await banUserFromPool(db(), { ...BY_ADMIN,
       scope: "bracket",
       poolId: "br7qz",
       userId: "alice",
@@ -206,7 +209,7 @@ describe("banning from one bracket pool", () => {
 
   it("doesn't hand the pool to someone banned from it", async () => {
     cols.bracket_pools.abc123.bannedUserIds = ["bob"];
-    await banUserFromPool(db(), { scope: "bracket", poolId: "abc123", userId: "alice" });
+    await banUserFromPool(db(), { ...BY_ADMIN, scope: "bracket", poolId: "abc123", userId: "alice" });
     // Nobody eligible is left, so the pool is deleted like any other empty pool
     expect(cols.bracket_pools.abc123).toBeUndefined();
   });
@@ -214,7 +217,7 @@ describe("banning from one bracket pool", () => {
 
 describe("banning from one Squares board", () => {
   it("resolves legacy ids and blocks joining, viewing and editing while signed in", async () => {
-    const result = await banUserFromPool(db(), { scope: "squares", poolId: "sq1x", userId: "alice" });
+    const result = await banUserFromPool(db(), { ...BY_ADMIN, scope: "squares", poolId: "sq1x", userId: "alice" });
     expect(result).toMatchObject({ poolId: "sb-sq1x", poolCode: "SQ1X", poolName: "Big Game Squares" });
     expect(cols.squares_pools["sb-sq1x"].bannedUserIds).toEqual(["alice"]);
     expect(cols.squares_memberships.alice_SQ1X).toBeUndefined();
@@ -243,14 +246,63 @@ describe("banning from one Squares board", () => {
 
 describe("admin users API", () => {
   it("rejects an unknown scope or a pool ban with no pool", async () => {
-    const bad = await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "ban", scope: "galaxy" } }));
+    const bad = await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "ban", scope: "galaxy", reason: "Because" } }));
     expect(bad.status).toBe(400);
-    const noPool = await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "ban", scope: "league" } }));
+    const noPool = await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "ban", scope: "league", reason: "Because" } }));
     expect(noPool.status).toBe(400);
     const missingPool = await adminAction(
-      req("/api/admin/users/action", { body: { userId: "alice", action: "ban", scope: "league", poolId: "NOPE" } })
+      req("/api/admin/users/action", { body: { userId: "alice", action: "ban", scope: "league", poolId: "NOPE", reason: "Because" } })
     );
     expect(missingPool.status).toBe(404);
+  });
+
+  it("requires a reason to ban, for the site and for a pool", async () => {
+    for (const extra of [{}, { scope: "league", poolId: "LG1" }]) {
+      for (const reason of [undefined, "", "   "]) {
+        const res = await adminAction(
+          req("/api/admin/users/action", { body: { userId: "alice", action: "ban", reason, ...extra } })
+        );
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toMatch(/reason/);
+      }
+    }
+    expect(cols.users.alice.banned).toBeUndefined();
+    expect(cols.leagues.LG1.bannedUserIds).toBeUndefined();
+    expect(auditLog()).toEqual([]);
+  });
+
+  it("keeps an audit trail of every ban and unban, separate from the user record", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-17T13:00:00Z"));
+    await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "ban", reason: "Chargeback fraud" } }));
+    vi.setSystemTime(new Date("2026-12-17T13:05:00Z"));
+    await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "unban" } }));
+    vi.setSystemTime(new Date("2026-12-17T13:10:00Z"));
+    await adminAction(
+      req("/api/admin/users/action", {
+        body: { userId: "bob", action: "ban", scope: "bracket", poolId: "BR7QZ", reason: "Multiple accounts" },
+      })
+    );
+
+    vi.useRealTimers();
+    expect(cols.users.alice.banReason).toBeUndefined();
+    const res = await banLog(req("/api/admin/ban-log"));
+    const { entries } = await res.json();
+    expect(entries).toHaveLength(3);
+    // Newest first
+    expect(entries[0]).toMatchObject({
+      action: "ban", scope: "bracket", userId: "bob", userLabel: "@bob", poolName: "Playoff Pool",
+      reason: "Multiple accounts", actorType: "admin", actorName: "bill-admin",
+    });
+    expect(entries.map((e: { action: string; userId: string }) => `${e.action}:${e.userId}`).sort()).toEqual(
+      ["ban:alice", "ban:bob", "unban:alice"]
+    );
+    expect(entries.find((e: { action: string }) => e.action === "unban")).toMatchObject({ scope: "site", poolName: "Entire site" });
+
+    // Deleting an account removes its live ban records but keeps the trail
+    await adminAction(req("/api/admin/users/action", { body: { userId: "bob", action: "delete" } }));
+    expect(cols.user_bans?.["bracket__abc123__bob"]).toBeUndefined();
+    expect(auditLog()).toHaveLength(3);
   });
 
   it("bans from one pool and unbans per scope", async () => {
@@ -271,22 +323,24 @@ describe("admin users API", () => {
   });
 
   it("keeps the site-wide ban, now with a reason, and lifting it leaves pool bans alone", async () => {
-    await banUserFromPool(db(), { scope: "league", poolId: "LG2", userId: "alice", reason: "Spam" });
+    await banUserFromPool(db(), { ...BY_ADMIN, scope: "league", poolId: "LG2", userId: "alice", reason: "Spam" });
     const ban = await adminAction(
       req("/api/admin/users/action", { body: { userId: "alice", action: "ban", reason: "Chargeback fraud" } })
     );
     expect(ban.status).toBe(200);
-    expect(cols.users.alice).toMatchObject({ banned: true, banReason: "Chargeback fraud" });
+    expect(cols.users.alice).toMatchObject({ banned: true });
+    expect(cols.user_bans["site__alice"]).toMatchObject({ reason: "Chargeback fraud" });
     expect(authCalls.updateUser).toContainEqual(["alice", { disabled: true }]);
     expect(cols.memberships.LG1_alice).toBeUndefined();
 
     await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "unban" } }));
-    expect(cols.users.alice).toMatchObject({ banned: false, banReason: "" });
+    expect(cols.users.alice).toMatchObject({ banned: false });
+    expect(cols.user_bans["site__alice"]).toBeUndefined();
     expect(cols.leagues.LG2.bannedUserIds).toEqual(["alice"]);
   });
 
   it("lists each user's active pool bans with reasons, including commissioner bans", async () => {
-    await banUserFromPool(db(), { scope: "bracket", poolId: "BR7QZ", userId: "alice", reason: "Multiple accounts" });
+    await banUserFromPool(db(), { ...BY_ADMIN, scope: "bracket", poolId: "BR7QZ", userId: "alice", reason: "Multiple accounts" });
     cols.leagues.LG2.bannedUserIds = ["bob"]; // placed by a commissioner before ban records existed
 
     const res = await adminList(req("/api/admin/users"));
