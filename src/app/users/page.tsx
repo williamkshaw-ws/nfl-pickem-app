@@ -455,7 +455,7 @@ export default function AdminUsersPage() {
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                Admin Username
+                Username
               </label>
               <input
                 type="text"
@@ -470,7 +470,7 @@ export default function AdminUsersPage() {
 
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5">
-                Admin Password
+                Password
               </label>
               <div className="relative">
                 <input
@@ -504,7 +504,7 @@ export default function AdminUsersPage() {
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Sign In as Admin</span>
+                  <span>Sign In</span>
                 </>
               )}
             </button>
