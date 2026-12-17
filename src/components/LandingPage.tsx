@@ -145,6 +145,18 @@ export function LandingPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showJoinModal, showCreateModal, showLoginModal]);
 
+  // iPhone Safari can bring the page back (reload or back button) with the
+  // cursor still in a text box, which zooms in. Start with nothing focused.
+  useEffect(() => {
+    const clearFocus = () => {
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.blur();
+    };
+    clearFocus();
+    window.addEventListener("pageshow", clearFocus);
+    return () => window.removeEventListener("pageshow", clearFocus);
+  }, []);
+
   useEffect(() => {
     if (showLoginModal) {
       try {
@@ -840,7 +852,7 @@ export function LandingPage() {
                   value={heroCode}
                   onChange={(e) => setHeroCode(e.target.value.toUpperCase())}
                   placeholder="Enter 5-digit code..."
-                  className="w-full sm:w-48 px-3 py-1.5 text-xs sm:text-sm font-mono font-bold bg-transparent text-slate-900 dark:text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none uppercase"
+                  className="w-full sm:w-48 px-3 py-1.5 text-base sm:text-sm font-mono font-bold bg-transparent text-slate-900 dark:text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none uppercase"
                 />
                 {isHeroResolving && (
                   <Loader2 className="w-3.5 h-3.5 text-emerald-500 animate-spin absolute right-2" />
@@ -2090,7 +2102,7 @@ export function LandingPage() {
                         setModalPassword(e.target.value);
                         if (modalError) setModalError("");
                       }}
-                      className="w-full py-2.5 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:outline-none focus:border-emerald-500 transition-colors"
+                      className="w-full py-2.5 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-base sm:text-sm font-semibold focus:outline-none focus:border-emerald-500 transition-colors"
                     />
                   </div>
                 )}
@@ -2247,7 +2259,7 @@ export function LandingPage() {
                     placeholder="e.g. Sunday Gridiron Club"
                     value={createLeagueName}
                     onChange={(e) => setCreateLeagueName(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold text-sm focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold text-base sm:text-sm focus:outline-none focus:border-emerald-500 transition-colors"
                   />
                 </div>
 
@@ -2477,7 +2489,7 @@ export function LandingPage() {
                     if (loginError) setLoginError("");
                     if (loginResetMessage) setLoginResetMessage("");
                   }}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium text-sm focus:outline-none focus:border-emerald-500 transition-colors"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium text-base sm:text-sm focus:outline-none focus:border-emerald-500 transition-colors"
                 />
               </div>
 
@@ -2505,7 +2517,7 @@ export function LandingPage() {
                       setLoginPassword(e.target.value);
                       if (loginError) setLoginError("");
                     }}
-                    className="w-full px-4 py-3 pr-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium text-sm focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full px-4 py-3 pr-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium text-base sm:text-sm focus:outline-none focus:border-emerald-500 transition-colors"
                   />
                   <button
                     type="button"
@@ -2541,7 +2553,7 @@ export function LandingPage() {
                     placeholder="e.g. U7VUF or 84920"
                     value={loginManualJoinCode}
                     onChange={(e) => setLoginManualJoinCode(e.target.value.toUpperCase())}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono uppercase text-xs sm:text-sm focus:outline-none focus:border-emerald-500 transition-colors"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono uppercase text-base sm:text-sm focus:outline-none focus:border-emerald-500 transition-colors"
                   />
                 </div>
               )}
