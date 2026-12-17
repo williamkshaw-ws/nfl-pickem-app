@@ -5,6 +5,7 @@ import {
   requireUser,
   requireMember,
   PoolBanError,
+  AccountSuspendedError,
   requireCommissioner,
   adminDb,
   errorResponse,
@@ -81,7 +82,7 @@ export async function GET(
         isCommissioner = memberData.isCommissioner;
       } catch (err) {
         // A user banned from this league can't view it, even read-only
-        if (err instanceof PoolBanError) throw err;
+        if (err instanceof PoolBanError || err instanceof AccountSuspendedError) throw err;
         // If auth fails or user is not a member, fall back to guest read-only view
       }
     }

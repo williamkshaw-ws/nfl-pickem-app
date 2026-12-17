@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, HttpError, PoolBanError, assertNotBannedFromPool } from "@/lib/server-auth";
+import {
+  adminDb,
+  requireUser,
+  HttpError,
+  PoolBanError,
+  AccountSuspendedError,
+  assertNotBannedFromPool,
+  errorResponse,
+} from "@/lib/server-auth";
 import { validateAndSanitizeBoard } from "@/lib/squares-validation";
 import { resolveSquaresLiveScore, applyLiveQuartersToBoard } from "@/lib/squares-live-score";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -131,7 +139,7 @@ export async function GET(
         }
       }
     } catch (err) {
-      if (err instanceof PoolBanError) throw err;
+      if (err instanceof PoolBanError || err instanceof AccountSuspendedError) throw err;
       // Unauthenticated viewers are permitted
       if (!data?.creatorUserId && data?.ownerKey && headerKey && headerKey === data.ownerKey) {
         isCreator = true;
@@ -170,6 +178,7 @@ export async function GET(
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
     );
   } catch (err: unknown) {
+    if (err instanceof AccountSuspendedError) return errorResponse(err);
     if (err instanceof HttpError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

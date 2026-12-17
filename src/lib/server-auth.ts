@@ -45,6 +45,38 @@ export function assertNotBannedFromPool(
   if (isBannedFromPool(poolData, uid)) throw new PoolBanError(scope);
 }
 
+/** Thrown for any signed-in request from a site-banned account. */
+export class AccountSuspendedError extends HttpError {
+  readonly code = "account_suspended";
+  constructor() {
+    super(403, "This account has been suspended.");
+  }
+}
+
+// A site ban disables the Firebase account, but an ID token already issued stays valid for up to
+// an hour. So every signed-in request also checks the profile's `banned` flag, cached briefly per
+// server instance (a ban made through this instance clears its cache entry straight away).
+const SUSPENSION_CACHE_MS = 30_000;
+const suspensionCache = new Map<string, { banned: boolean; expires: number }>();
+
+export function clearSuspensionCache(uid?: string) {
+  if (uid) suspensionCache.delete(uid);
+  else suspensionCache.clear();
+}
+
+async function isSiteBanned(uid: string): Promise<boolean> {
+  const now = Date.now();
+  const hit = suspensionCache.get(uid);
+  if (hit && hit.expires > now) return hit.banned;
+  const snap = await adminDb().collection("users").doc(uid).get();
+  const banned = !!snap.data()?.banned;
+  suspensionCache.set(uid, { banned, expires: now + SUSPENSION_CACHE_MS });
+  if (suspensionCache.size > 5000) {
+    for (const [k, v] of suspensionCache) if (v.expires <= now) suspensionCache.delete(k);
+  }
+  return banned;
+}
+
 export function adminDb() {
   getFirebaseAdminApp();
   return getFirestore();
@@ -63,17 +95,19 @@ export async function requireUser(request: Request, options: { checkRevoked?: bo
   const header = request.headers.get("authorization") || "";
   const match = header.match(/^Bearer (.+)$/i);
   if (!match) throw new HttpError(401, "Not signed in");
+  let decoded;
   try {
-    const decoded = await adminAuth.verifyIdToken(match[1], checkRevoked);
-    return {
-      uid: decoded.uid,
-      email: decoded.email,
-      emailVerified: !!decoded.email_verified,
-      authTime: typeof decoded.auth_time === "number" ? decoded.auth_time : 0,
-    };
+    decoded = await adminAuth.verifyIdToken(match[1], checkRevoked);
   } catch {
     throw new HttpError(401, "Invalid or expired session");
   }
+  if (await isSiteBanned(decoded.uid)) throw new AccountSuspendedError();
+  return {
+    uid: decoded.uid,
+    email: decoded.email,
+    emailVerified: !!decoded.email_verified,
+    authTime: typeof decoded.auth_time === "number" ? decoded.auth_time : 0,
+  };
 }
 
 /** Same as requireUser, but also requires a verified email address. */
@@ -118,6 +152,9 @@ export async function requireCommissioner(leagueId: string, uid: string) {
 
 /** Converts thrown errors to JSON responses without leaking internal details. */
 export function errorResponse(err: unknown) {
+  if (err instanceof AccountSuspendedError) {
+    return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
+  }
   if (err instanceof HttpError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
   }

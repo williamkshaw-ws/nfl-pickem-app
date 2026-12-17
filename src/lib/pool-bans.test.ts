@@ -397,3 +397,28 @@ describe("ban log labels", () => {
     expect(await describeUser(db(), "dave")).toBe("@dave.w");
   });
 });
+
+describe("site ban takes effect straight away", () => {
+  it("refuses requests from a banned account whose sign-in token hasn't expired yet", async () => {
+    // Before the ban, alice's token works
+    expect((await leagueJoin(req("/api/league/join", { uid: "alice", body: { code: "LG2" } }))).status).toBe(200);
+
+    await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "ban", reason: "Fraud" } }));
+
+    // The mocked token check still passes (as a real one would for up to an hour), but the server refuses
+    for (const res of [
+      await leagueJoin(req("/api/league/join", { uid: "alice", body: { code: "LG2" } })),
+      await leagueGet(req("/api/league/LG2", { uid: "alice" }), params("LG2")),
+      await bracketGet(req("/api/bracket/BR7QZ", { uid: "alice" }), params("BR7QZ")),
+      await squaresGet(req("/api/squares/sb-sq1x", { uid: "alice" }), params("sb-sq1x")),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "account_suspended" });
+    }
+    // Other people are unaffected
+    expect((await squaresGet(req("/api/squares/sb-sq1x", { uid: "bob" }), params("sb-sq1x"))).status).toBe(200);
+
+    await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "unban", reason: "Sorted" } }));
+    expect((await leagueJoin(req("/api/league/join", { uid: "alice", body: { code: "LG2" } }))).status).toBe(200);
+  });
+});

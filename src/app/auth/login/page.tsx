@@ -57,6 +57,9 @@ export default function Login() {
             .catch(() => null);
         }
       }
+      if (params.get("suspended")) {
+        setError("This account has been banned and cannot log in.");
+      }
       const create = params.get("create");
       if (create) {
         const name = params.get("name");

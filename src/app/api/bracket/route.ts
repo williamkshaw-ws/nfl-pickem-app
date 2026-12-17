@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { adminDb, requireUser, requireVerifiedUser, HttpError } from "@/lib/server-auth";
+import { adminDb, requireUser, requireVerifiedUser, HttpError, AccountSuspendedError, errorResponse } from "@/lib/server-auth";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   generateBracketPoolId,
@@ -31,7 +31,9 @@ export async function GET(request: Request) {
     let caller: { uid: string; email?: string } | null = null;
     try {
       caller = await requireUser(request);
-    } catch {
+    } catch (err) {
+      // A suspended account is told so (the app then signs it out); anything else reads as a guest
+      if (err instanceof AccountSuspendedError) throw err;
       // Optional authentication on GET
     }
 
@@ -103,6 +105,7 @@ export async function GET(request: Request) {
       { headers: NO_STORE_HEADERS }
     );
   } catch (err: unknown) {
+    if (err instanceof AccountSuspendedError) return errorResponse(err);
     if (err instanceof HttpError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

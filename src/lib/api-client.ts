@@ -1,5 +1,21 @@
 "use client";
 import { auth } from "@/lib/firebase";
+import { signOut } from "firebase/auth";
+
+let signingOutSuspended = false;
+
+/**
+ * The server refuses every request from a site-banned account with code "account_suspended".
+ * When that happens, sign out here and go to the login page, which explains why.
+ */
+async function handleSuspended(res: Response) {
+  if (res.status !== 403 || signingOutSuspended || typeof window === "undefined") return;
+  const body = await res.clone().json().catch(() => null);
+  if (body?.code !== "account_suspended") return;
+  signingOutSuspended = true;
+  await signOut(auth).catch(() => {});
+  window.location.assign("/auth/login?suspended=1");
+}
 
 /**
  * fetch() wrapper that attaches the signed-in user's Firebase ID token.
@@ -17,7 +33,9 @@ export async function authFetch(input: string, init: RequestInit = {}) {
     }
   }
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  return fetch(input, { ...init, headers });
+  const res = await fetch(input, { ...init, headers });
+  if (user) await handleSuspended(res);
+  return res;
 }
 
 /**

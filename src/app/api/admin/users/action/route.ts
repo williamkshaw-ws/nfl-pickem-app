@@ -5,6 +5,7 @@ import {
   adminDb,
   errorResponse,
   HttpError,
+  clearSuspensionCache,
   reassignLeagueCommissioner,
   reassignUserBracketAndSquaresPools,
 } from "@/lib/server-auth";
@@ -161,6 +162,8 @@ export async function POST(request: Request) {
         bannedAt,
       };
       await db.collection(USER_BANS_COLLECTION).doc(banRecordId("site", "", userId)).set(record);
+      // Takes effect on this server straight away (other servers within 30 seconds)
+      clearSuspensionCache(userId);
       await writeBanAudit(db, {
         action: "ban",
         scope: "site",
@@ -196,6 +199,7 @@ export async function POST(request: Request) {
         { merge: true }
       );
       await db.collection(USER_BANS_COLLECTION).doc(banRecordId("site", "", userId)).delete();
+      clearSuspensionCache(userId);
       await writeBanAudit(db, {
         action: "unban",
         scope: "site",
