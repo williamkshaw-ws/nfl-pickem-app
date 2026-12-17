@@ -7,7 +7,7 @@ import Link from "next/link";
 import { db, auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { PlusCircle, LogIn, Trophy, Loader2, LogOut, Settings, ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
+import { PlusCircle, LogIn, Trophy, Loader2, LogOut, Settings, ArrowRight, ChevronDown, ChevronRight, Lightbulb } from "lucide-react";
 import { authFetch, prefetchLeagueIntoCache } from "@/lib/api-client";
 import { LandingPage } from "@/components/LandingPage";
 import { UserSettingsModal } from "@/components/UserSettingsModal";
@@ -416,6 +416,14 @@ export default function HomeClient() {
                 </span>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </button>
+              <Link
+                href="/how-it-works"
+                onClick={() => setUserDropdownOpen(false)}
+                className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+              >
+                <Lightbulb className="w-4 h-4 text-slate-400" />
+                How it works
+              </Link>
               <div className="border-t border-slate-100 dark:border-slate-800 my-1" />
               <button
                 type="button"

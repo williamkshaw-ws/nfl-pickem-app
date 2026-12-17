@@ -6,6 +6,7 @@ import { User as FirebaseUser, onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { CompleteOAuthProfileModal } from "@/components/CompleteOAuthProfileModal";
+import { requestWelcomeEmail } from "@/lib/api-client";
 
 interface AppUser {
   id: string;
@@ -152,6 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         setLoading(false);
         fetchUserProfile(firebaseUser);
+        if (firebaseUser.emailVerified) void requestWelcomeEmail();
       } else {
         setUser(null);
         setProfileCheckedUid(null);
@@ -164,7 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isAuthOrLegalRoute =
-    pathname?.startsWith("/auth/") || pathname === "/terms" || pathname === "/privacy";
+    pathname?.startsWith("/auth/") || pathname === "/terms" || pathname === "/privacy" || pathname === "/how-it-works";
   const needsGlobalUsernameSetup =
     !loading &&
     !!user &&

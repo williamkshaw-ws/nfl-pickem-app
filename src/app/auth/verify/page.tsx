@@ -4,6 +4,7 @@ import { useEffect, useState, Suspense, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { auth } from "@/lib/firebase";
 import { applyActionCode, signInWithEmailAndPassword } from "firebase/auth";
+import { requestWelcomeEmail } from "@/lib/api-client";
 import { CheckCircle2, Loader2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import type { AppError } from "@/lib/errors";
@@ -36,7 +37,14 @@ function VerifyHandler() {
     hasAttempted.current = true;
 
     applyActionCode(auth, oobCode)
-      .then(() => {
+      .then(async () => {
+        // Already signed in on this device: refresh the token so it shows the verified email,
+        // then send the welcome email right away.
+        if (auth.currentUser) {
+          await auth.currentUser.reload().catch(() => {});
+          await auth.currentUser.getIdToken(true).catch(() => {});
+          void requestWelcomeEmail();
+        }
         setVerifying(false);
       })
       .catch((err) => {

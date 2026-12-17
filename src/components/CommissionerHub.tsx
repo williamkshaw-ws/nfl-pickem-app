@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { isGameLockedClient } from "@/lib/game-lock";
@@ -672,6 +673,12 @@ export function CommissionerHub({
                       <li><strong>Missed picks:</strong> Score 0 pts in Pick&apos;em or eliminate a player in Survivor. Use <strong>Pick Overrides</strong> to enter late picks with an audit log.</li>
                       <li><strong>Dues &amp; Roles:</strong> Set buy-ins in <strong>Settings</strong>, track payments in <strong>Payouts &amp; Ledger</strong>, or transfer Commissioner control in the roster below.</li>
                     </ul>
+                    <Link
+                      href="/how-it-works?game=pickem"
+                      className="inline-block text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                    >
+                      More commissioner tips &rarr;
+                    </Link>
                   </div>
                 </div>
                 <button

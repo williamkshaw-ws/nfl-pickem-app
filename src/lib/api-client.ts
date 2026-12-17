@@ -64,3 +64,30 @@ export async function prefetchLeagueIntoCache(leagueId: string): Promise<void> {
     // Non-critical optimization; LeagueClient will still fetch on mount
   }
 }
+
+const WELCOME_DONE_PREFIX = "pp_welcome_done:";
+
+/**
+ * Asks the server to send the one-time welcome email. The server checks verification and
+ * sends at most once; this only avoids repeat calls from the same browser once it's settled.
+ */
+export async function requestWelcomeEmail(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || typeof window === "undefined") return;
+  const key = WELCOME_DONE_PREFIX + user.uid;
+  try {
+    if (localStorage.getItem(key)) return;
+  } catch {
+    return;
+  }
+  try {
+    const res = await authFetch("/api/user/welcome", { method: "POST" });
+    if (!res.ok) return;
+    const body = (await res.json().catch(() => null)) as { sent?: boolean; reason?: string } | null;
+    if (body && (body.sent || body.reason === "already_sent" || body.reason === "not_eligible")) {
+      localStorage.setItem(key, "1");
+    }
+  } catch {
+    // Try again on a later visit
+  }
+}

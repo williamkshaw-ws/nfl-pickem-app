@@ -71,6 +71,7 @@ export async function POST(request: Request) {
       await db.collection("usernames").doc(username).delete().catch(() => {});
     }
     await db.collection("users").doc(userId).delete().catch(() => {});
+    await db.collection("welcome_emails").doc(userId).delete().catch(() => {});
 
     // 4. Delete all league, bracket, and squares memberships & picks for this user in 450-doc chunks
     //    plus reminder logs, which keep a copy of the email address

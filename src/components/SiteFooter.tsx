@@ -25,6 +25,13 @@ export function SiteFooter() {
           <span>&copy; {new Date().getFullYear()} PocketPicks&trade;. All rights reserved.</span>
           <span className="text-slate-300 dark:text-slate-700">•</span>
           <Link
+            href="/how-it-works"
+            className="text-[11px] sm:text-xs hover:text-slate-900 dark:hover:text-white font-semibold transition-colors"
+          >
+            How it works
+          </Link>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <Link
             href="/privacy"
             className="text-[11px] sm:text-xs hover:text-slate-900 dark:hover:text-white font-semibold transition-colors"
           >
