@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { adminAuth } from "@/lib/firebase-admin";
 import {
   HttpError,
   poolBannedUserIds,
@@ -55,6 +56,19 @@ export interface BanAuditEntry {
   at: string;
 }
 
+/**
+ * A readable label for the log: the @username from the profile, else the same fallback the users
+ * page uses for accounts with no profile username (the email's local part), else the uid.
+ */
+export async function describeUser(db: FirebaseFirestore.Firestore, userId: string): Promise<string> {
+  const u = (await db.collection("users").doc(userId).get().catch(() => null))?.data();
+  if (u?.username) return `@${u.username}`;
+  const authUser = await adminAuth.getUser(userId).catch(() => null);
+  const emailName = (authUser?.email || u?.email || "").split("@")[0];
+  if (emailName) return `@${emailName}`;
+  return u?.name || authUser?.displayName || userId;
+}
+
 /** Writes one audit entry. Ids sort by time, so the newest entries are easy to page through. */
 export async function writeBanAudit(
   db: FirebaseFirestore.Firestore,
@@ -63,11 +77,7 @@ export async function writeBanAudit(
     userLabel?: string;
   }
 ): Promise<BanAuditEntry> {
-  let userLabel = entry.userLabel || "";
-  if (!userLabel) {
-    const u = (await db.collection("users").doc(entry.userId).get()).data();
-    userLabel = u?.username ? `@${u.username}` : u?.name || entry.userId;
-  }
+  const userLabel = entry.userLabel || (await describeUser(db, entry.userId));
   const at = new Date().toISOString();
   const { actor, ...rest } = entry;
   const record: BanAuditEntry = {

@@ -20,14 +20,14 @@ vi.mock("@/lib/firebase-admin", () => ({
     verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@example.test`, email_verified: true }),
     updateUser: async (...args: unknown[]) => void authCalls.updateUser.push(args),
     revokeRefreshTokens: async (uid: string) => void authCalls.revoke.push(uid),
-    getUser: async (uid: string) => ({ uid }),
+    getUser: async (uid: string) => (uid === "dave" ? { uid, email: "dave.w@example.test", displayName: "Dave W" } : { uid }),
     listUsers: async () => ({ users: [] }),
   },
 }));
 
 vi.mock("@/lib/admin-auth", () => ({ requireAdminSession: async () => "bill-admin" }));
 
-const { banUserFromPool, unbanUserFromPool } = await import("@/lib/pool-bans");
+const { banUserFromPool, unbanUserFromPool, describeUser } = await import("@/lib/pool-bans");
 const { requireMember } = await import("@/lib/server-auth");
 const leagueJoin = (await import("@/app/api/league/join/route")).POST;
 const leagueGet = (await import("@/app/api/league/[id]/route")).GET;
@@ -355,5 +355,13 @@ describe("admin users API", () => {
       expect.objectContaining({ scope: "league", poolId: "LG2", poolName: "Office Pool", reason: "", bannedBy: "commissioner" }),
     ]);
     expect(alice.banned).toBe(false);
+  });
+});
+
+describe("ban log labels", () => {
+  it("names users by @username, falling back to their email name, never just the account id", async () => {
+    cols.users.dave = { banned: true }; // a profile with no username, like an account made before profiles
+    expect(await describeUser(db(), "alice")).toBe("@alice");
+    expect(await describeUser(db(), "dave")).toBe("@dave.w");
   });
 });

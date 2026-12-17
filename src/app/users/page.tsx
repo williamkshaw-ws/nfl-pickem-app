@@ -383,6 +383,8 @@ export default function AdminUsersPage() {
     });
   }, [users, filterTab, searchQuery]);
 
+  const usersById = useMemo(() => new Map(users.map((u) => [u.uid, u])), [users]);
+
   // Overall statistics
   const stats = useMemo(() => {
     const total = users.length;
@@ -917,7 +919,6 @@ export default function AdminUsersPage() {
                             {isBanned ? (
                               <span
                                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
-                                title={user.banReason ? `Reason: ${user.banReason}` : undefined}
                               >
                                 <ShieldAlert className="w-3 h-3 shrink-0" />
                                 Site ban
@@ -928,30 +929,23 @@ export default function AdminUsersPage() {
                                 Active
                               </span>
                             )}
-                            {isBanned && user.banReason && (
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                                Reason: {user.banReason}
-                              </p>
-                            )}
                             {(user.poolBans || []).map((ban) => (
                               <div
                                 key={`${ban.scope}:${ban.poolId}`}
-                                className="flex items-start gap-1.5 px-2 py-1 rounded-lg bg-red-500/5 border border-red-500/20 text-[11px] text-red-700 dark:text-red-300"
+                                className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-red-500/5 border border-red-500/20 text-[11px] text-red-700 dark:text-red-300"
                               >
-                                <Ban className="w-3 h-3 shrink-0 mt-0.5" />
-                                <div className="min-w-0 flex-1">
-                                  <div className="font-semibold truncate" title={`${SCOPE_LABEL[ban.scope]}: ${ban.poolName} (#${ban.poolCode})`}>
-                                    {SCOPE_LABEL[ban.scope]}: {ban.poolName}
-                                  </div>
-                                  <div className="text-slate-500 dark:text-slate-400 leading-snug">
-                                    {ban.reason || (ban.bannedBy === "commissioner" ? "Banned by the commissioner" : "No reason given")}
-                                  </div>
+                                <Ban className="w-3 h-3 shrink-0" />
+                                <div
+                                  className="min-w-0 flex-1 font-semibold truncate whitespace-nowrap"
+                                  title={`${SCOPE_LABEL[ban.scope]}: ${ban.poolName} (#${ban.poolCode})`}
+                                >
+                                  {SCOPE_LABEL[ban.scope]}: {ban.poolName}
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => handleUnbanPool(user, ban)}
                                   disabled={actionLoading}
-                                  className="shrink-0 px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-slate-900/60 border border-red-500/20 font-semibold hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                                  className="shrink-0 px-1.5 rounded-full bg-white/70 dark:bg-slate-900/60 border border-red-500/20 font-semibold hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 transition-colors cursor-pointer"
                                   title={`Lift the ban from ${ban.poolName}`}
                                 >
                                   Unban
@@ -1057,7 +1051,18 @@ export default function AdminUsersPage() {
                             {e.action === "ban" ? "Banned" : "Unbanned"}
                           </span>
                         </td>
-                        <td className="py-2.5 px-4 font-mono text-emerald-600 dark:text-emerald-400 whitespace-nowrap">{e.userLabel}</td>
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          {usersById.get(e.userId) ? (
+                            <>
+                              <span className="font-semibold text-slate-900 dark:text-white">{usersById.get(e.userId)!.name}</span>{" "}
+                              <span className="font-mono text-emerald-600 dark:text-emerald-400">@{usersById.get(e.userId)!.username}</span>
+                            </>
+                          ) : (
+                            <span className="font-mono text-emerald-600 dark:text-emerald-400" title="Account no longer exists">
+                              {e.userLabel}
+                            </span>
+                          )}
+                        </td>
                         <td className="py-2.5 px-4 whitespace-nowrap">
                           {e.scope === "site" ? "Entire site" : `${SCOPE_LABEL[e.scope]}: ${e.poolName}`}
                           {e.scope !== "site" && e.poolCode && (
