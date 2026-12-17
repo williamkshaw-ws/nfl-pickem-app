@@ -40,71 +40,18 @@ import { extractSquaresCode } from "@/lib/squares-validation";
 import { OAuthButtons } from "@/components/OAuthButtons";
 import { prefetchLeagueIntoCache } from "@/lib/api-client";
 import type { AppError } from "@/lib/errors";
+import {
+  getSeasonalContext,
+  getPostseasonBanner,
+  PICKEM_LAUNCHED,
+  PICKEM_COMING_LABEL,
+  type PoolModeTab,
+} from "@/lib/landing-season";
 
 const UserSettingsModal = dynamic(
   () => import("@/components/UserSettingsModal").then((m) => m.UserSettingsModal),
   { ssr: false }
 );
-
-type PoolModeTab = "pickem" | "bracket" | "squares";
-
-export type FootballSeasonPhase = "regular" | "playoffs" | "superbowl" | "offseason";
-
-export interface SeasonalContext {
-  phase: FootballSeasonPhase;
-  defaultTab: PoolModeTab;
-  badgeText: string;
-  badgeHighlight: PoolModeTab;
-  headlineHighlight: string;
-}
-
-export function getSeasonalContext(): SeasonalContext {
-  const now = new Date();
-  const month = now.getMonth(); // 0 = Jan, 1 = Feb, 8 = Sept, 9 = Oct, 10 = Nov, 11 = Dec
-  const day = now.getDate();
-
-  // Super Bowl Season: Late Jan (approx Jan 22) through Feb 20
-  if ((month === 0 && day >= 22) || (month === 1 && day <= 20)) {
-    return {
-      phase: "superbowl",
-      defaultTab: "squares",
-      badgeText: "Super Bowl Season • 100-Square Pools",
-      badgeHighlight: "squares",
-      headlineHighlight: "Super Bowl Squares",
-    };
-  }
-
-  // NFL Playoffs: Early to mid January (Jan 1 - Jan 21)
-  if (month === 0 && day < 22) {
-    return {
-      phase: "playoffs",
-      defaultTab: "bracket",
-      badgeText: "NFL Playoffs Active • Playoff Bracket Challenge",
-      badgeHighlight: "bracket",
-      headlineHighlight: "Playoff Brackets",
-    };
-  }
-
-  // Regular Season: September (8) through December (11)
-  if (month >= 8 && month <= 11) {
-    return {
-      phase: "regular",
-      defaultTab: "pickem",
-      badgeText: "NFL Season Active • Pick'em & Survivor",
-      badgeHighlight: "pickem",
-      headlineHighlight: "Pick'em & Survivor",
-    };
-  }
-
-  // Off-season / Preseason (March to August)
-  return {
-    phase: "offseason",
-    defaultTab: "pickem",
-    badgeText: "NFL Pools & Squares • 100% Free",
-    badgeHighlight: "pickem",
-    headlineHighlight: "NFL Pools",
-  };
-}
 
 export interface ResolvedCodeInfo {
   found: boolean;
@@ -127,6 +74,10 @@ export function LandingPage() {
   const [showSettings, setShowSettings] = useState(false);
 
   const seasonal = React.useMemo(() => getSeasonalContext(), []);
+  const postseasonBanner = React.useMemo(() => getPostseasonBanner(), []);
+  // Literal class names so Tailwind keeps them.
+  const modeOrderClass = (mode: PoolModeTab) =>
+    ["order-1", "order-2", "order-3"][seasonal.modeOrder.indexOf(mode)] ?? "";
 
   const resumePool = React.useMemo(() => {
     if (!user) return null;
@@ -708,9 +659,9 @@ export function LandingPage() {
             <a href="#features" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
               Features
             </a>
-            <a href="#how-it-works" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
+            <Link href="/how-it-works" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
               How It Works
-            </a>
+            </Link>
             <a href="#faq" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
               FAQ
             </a>
@@ -743,7 +694,7 @@ export function LandingPage() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => openStartPoolModal("pickem")}
+                    onClick={() => openStartPoolModal(seasonal.defaultTab)}
                     className="inline-flex items-center gap-1 px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/30 active:scale-95 transition-all whitespace-nowrap cursor-pointer"
                   >
                     <span>Start a Pool</span>
@@ -769,7 +720,7 @@ export function LandingPage() {
 
                 <button
                   type="button"
-                  onClick={() => openStartPoolModal("pickem")}
+                  onClick={() => openStartPoolModal(seasonal.defaultTab)}
                   className="inline-flex items-center gap-1 px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/30 active:scale-95 transition-all whitespace-nowrap cursor-pointer"
                 >
                   <span>Start a Pool</span>
@@ -791,34 +742,29 @@ export function LandingPage() {
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-emerald-400/10 dark:bg-emerald-500/10 blur-[100px] rounded-full pointer-events-none -z-10" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          {/* Pill Badge */}
+          {/* Pill Badge (games in seasonal order, one line on phones) */}
           <div className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-[10px] sm:text-xs font-bold mb-5 shadow-2xs whitespace-nowrap">
-            <span className={`inline-flex items-center gap-1 sm:gap-1.5 ${
-              seasonal.badgeHighlight === "pickem" ? "text-emerald-600 dark:text-emerald-400 font-extrabold" : "text-slate-500 dark:text-slate-400"
-            }`}>
-              <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
-                seasonal.badgeHighlight === "pickem" ? "bg-emerald-500 animate-pulse" : "bg-emerald-500/40"
-              } shrink-0`} />
-              <span>Pick&apos;em<span className="hidden sm:inline"> &amp; Survivor</span></span>
-            </span>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <span className={`inline-flex items-center gap-1 sm:gap-1.5 ${
-              seasonal.badgeHighlight === "bracket" ? "text-purple-600 dark:text-purple-400 font-extrabold" : "text-slate-500 dark:text-slate-400"
-            }`}>
-              <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
-                seasonal.badgeHighlight === "bracket" ? "bg-purple-500 animate-pulse" : "bg-purple-500/40"
-              } shrink-0`} />
-              <span><span className="hidden sm:inline">Playoff </span>Bracket</span>
-            </span>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <span className={`inline-flex items-center gap-1 sm:gap-1.5 ${
-              seasonal.badgeHighlight === "squares" ? "text-amber-600 dark:text-amber-400 font-extrabold" : "text-slate-500 dark:text-slate-400"
-            }`}>
-              <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
-                seasonal.badgeHighlight === "squares" ? "bg-amber-500 animate-pulse" : "bg-amber-500/40"
-              } shrink-0`} />
-              <span><span className="hidden sm:inline">Super Bowl </span>Squares</span>
-            </span>
+            {seasonal.modeOrder.map((mode, i) => {
+              const active = seasonal.badgeHighlight === mode;
+              const style = {
+                pickem: { text: "text-emerald-600 dark:text-emerald-400", dot: "bg-emerald-500", dim: "bg-emerald-500/40" },
+                bracket: { text: "text-purple-600 dark:text-purple-400", dot: "bg-purple-500", dim: "bg-purple-500/40" },
+                squares: { text: "text-amber-600 dark:text-amber-400", dot: "bg-amber-500", dim: "bg-amber-500/40" },
+              }[mode];
+              return (
+                <React.Fragment key={mode}>
+                  {i > 0 && <span className="text-slate-300 dark:text-slate-700">•</span>}
+                  <span className={`inline-flex items-center gap-1 sm:gap-1.5 ${
+                    active ? `${style.text} font-extrabold` : "text-slate-500 dark:text-slate-400"
+                  }`}>
+                    <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${active ? `${style.dot} animate-pulse` : style.dim} shrink-0`} />
+                    {mode === "pickem" && <span>Pick&apos;em<span className="hidden sm:inline"> &amp; Survivor</span></span>}
+                    {mode === "bracket" && <span><span className="hidden sm:inline">Playoff </span>Bracket</span>}
+                    {mode === "squares" && <span><span className="hidden sm:inline">Super Bowl </span>Squares</span>}
+                  </span>
+                </React.Fragment>
+              );
+            })}
           </div>
 
           {/* Heading */}
@@ -831,8 +777,18 @@ export function LandingPage() {
 
           {/* Subtitle */}
           <p className="mt-4 sm:mt-6 text-sm sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto font-normal leading-relaxed">
-            Host a season-long Pick&apos;em &amp; Survivor league, a postseason Playoff Bracket, or a 100-Square Super Bowl board. Automated live ESPN scores, zero spreadsheets.
+            {PICKEM_LAUNCHED
+              ? <>Host a season-long Pick&apos;em &amp; Survivor league, a postseason Playoff Bracket, or a 100-Square Super Bowl board. Automated live ESPN scores, zero spreadsheets.</>
+              : <>Host an NFL Playoff Bracket or a 100-Square Super Bowl board. Automated live ESPN scores, zero spreadsheets.</>}
           </p>
+
+          {postseasonBanner && (
+            <p className="mt-3 sm:mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-500/10 border border-purple-500/25 text-purple-800 dark:text-purple-200 text-xs sm:text-sm font-bold whitespace-nowrap sm:whitespace-normal">
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse shrink-0" />
+              <span className="sm:hidden">{postseasonBanner.short}</span>
+              <span className="hidden sm:inline">{postseasonBanner.text}</span>
+            </p>
+          )}
 
           {/* Call to action buttons */}
           {user && resumePool && (
@@ -948,6 +904,15 @@ export function LandingPage() {
             100% Free • Use any pool type independently • 30-second setup
           </p>
 
+          {/* Phones have no top menu, so link the guide here */}
+          <Link
+            href="/how-it-works"
+            className="md:hidden mt-2 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+          >
+            <span>New here? See how it works</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+
           {/* ─────────────────────────────────────────────────────────────
               3. INTERACTIVE 3-TAB PREVIEW SHOWCASE
           ───────────────────────────────────────────────────────────── */}
@@ -957,7 +922,7 @@ export function LandingPage() {
               <button
                 type="button"
                 onClick={() => setPreviewTab("pickem")}
-                className={`flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all whitespace-nowrap cursor-pointer ${
+                className={`${modeOrderClass("pickem")} flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all whitespace-nowrap cursor-pointer ${
                   previewTab === "pickem"
                     ? "bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -975,7 +940,7 @@ export function LandingPage() {
               <button
                 type="button"
                 onClick={() => setPreviewTab("bracket")}
-                className={`flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all whitespace-nowrap cursor-pointer ${
+                className={`${modeOrderClass("bracket")} flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all whitespace-nowrap cursor-pointer ${
                   previewTab === "bracket"
                     ? "bg-white dark:bg-slate-800 text-purple-600 dark:text-purple-400 shadow-xs"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -993,7 +958,7 @@ export function LandingPage() {
               <button
                 type="button"
                 onClick={() => setPreviewTab("squares")}
-                className={`flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all whitespace-nowrap cursor-pointer ${
+                className={`${modeOrderClass("squares")} flex items-center justify-center gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-black transition-all whitespace-nowrap cursor-pointer ${
                   previewTab === "squares"
                     ? "bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-400 shadow-xs"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -1630,20 +1595,20 @@ export function LandingPage() {
               Play one pool or run all three.
             </h2>
             <p className="mt-2 text-slate-600 dark:text-slate-400 text-xs sm:text-base">
-              Each game mode works completely on its own — create just a Squares board, a Playoff Bracket, or a full weekly league.
+              Each game mode works completely on its own — create just a Playoff Bracket, a Squares board, or a full weekly league.
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
             {/* Option 1: Weekly Pick'em & Survivor */}
-            <div className="bg-slate-50 dark:bg-slate-950 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+            <div className={`${modeOrderClass("pickem")} bg-slate-50 dark:bg-slate-950 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-slate-200 dark:border-slate-800 flex flex-col justify-between`}>
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white flex items-center justify-center shadow-sm shadow-emerald-500/20">
                     <Trophy className="w-5 h-5" />
                   </div>
                   <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 tracking-wider">
-                    Full Season League
+                    {PICKEM_LAUNCHED ? "Full Season League" : PICKEM_COMING_LABEL}
                   </span>
                 </div>
 
@@ -1681,7 +1646,7 @@ export function LandingPage() {
             </div>
 
             {/* Option 2: Playoff Bracket */}
-            <div className="bg-slate-50 dark:bg-slate-950 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+            <div className={`${modeOrderClass("bracket")} bg-slate-50 dark:bg-slate-950 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-slate-200 dark:border-slate-800 flex flex-col justify-between`}>
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-purple-500 to-purple-600 text-white flex items-center justify-center shadow-sm shadow-purple-500/20">
@@ -1726,7 +1691,7 @@ export function LandingPage() {
             </div>
 
             {/* Option 3: Super Bowl Squares */}
-            <div className="bg-slate-50 dark:bg-slate-950 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+            <div className={`${modeOrderClass("squares")} bg-slate-50 dark:bg-slate-950 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-slate-200 dark:border-slate-800 flex flex-col justify-between`}>
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 text-white flex items-center justify-center shadow-sm shadow-amber-500/20">
@@ -1951,13 +1916,15 @@ export function LandingPage() {
             Ready for kickoff?
           </h2>
           <p className="mt-2 text-slate-600 dark:text-slate-400 text-xs sm:text-sm max-w-md mx-auto">
-            Start a Pick&apos;em league, Playoff Bracket, or Super Bowl Squares board in seconds.
+            {PICKEM_LAUNCHED
+              ? <>Start a Pick&apos;em league, Playoff Bracket, or Super Bowl Squares board in seconds.</>
+              : <>Start a Playoff Bracket or Super Bowl Squares board in seconds.</>}
           </p>
 
           <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3 max-w-md sm:max-w-none mx-auto">
             <button
               type="button"
-              onClick={() => openStartPoolModal("pickem")}
+              onClick={() => openStartPoolModal(seasonal.defaultTab)}
               className="w-full sm:w-auto px-5 py-3.5 sm:px-5 sm:py-2.5 rounded-2xl sm:rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition-all active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <span>Start a Free Pool</span>
