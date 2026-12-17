@@ -29,7 +29,6 @@ import {
   Lock,
   LogOut,
   Plus,
-  CreditCard,
   Share2,
   CalendarClock,
 } from "lucide-react";
@@ -39,7 +38,7 @@ import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { TeamLogo } from "@/components/TeamLogo";
 import { GameSwitcherDropdown } from "@/components/GameSwitcherDropdown";
-import { buildVenmoPayUrl } from "@/lib/payouts";
+import { VenmoPayButton } from "@/components/VenmoPayButton";
 
 const UserSettingsModal = dynamic(
   () => import("@/components/UserSettingsModal").then((m) => m.UserSettingsModal),
@@ -1248,37 +1247,14 @@ function BracketApp() {
               }}
             />
 
-            {/* Bracket Title & 5-Character Code Pill */}
+            {/* Bracket Title (the join code lives in the Invite dialog) */}
             {poolData ? (
               <div className="min-w-0 flex items-center gap-2">
-                <h1 className="text-sm sm:text-base font-black tracking-tight leading-none text-slate-900 dark:text-white truncate max-w-[140px] sm:max-w-[200px]">
+                <h1 className="text-sm sm:text-base font-black tracking-tight leading-none text-slate-900 dark:text-white truncate sm:max-w-[260px]">
                   {poolData.name}
                 </h1>
-                {cleanDisplayCode && (
-                  <button
-                    type="button"
-                    onClick={() => setShowShareModal(true)}
-                    className="inline-flex items-center text-[11px] font-mono font-black tracking-wider px-2 py-0.5 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-700 dark:text-purple-400 border border-purple-500/30 transition cursor-pointer shrink-0"
-                    title="Click to view share code and link"
-                  >
-                    <span>{cleanDisplayCode}</span>
-                  </button>
-                )}
                 {effectiveVenmoHandle && (
-                  <a
-                    href={buildVenmoPayUrl(
-                      effectiveVenmoHandle,
-                      0,
-                      `PocketPicks Bracket - ${poolData.name}`
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg bg-[#008cff]/10 hover:bg-[#008cff]/20 text-[#008cff] border border-[#008cff]/30 transition shrink-0 cursor-pointer"
-                    title={`Pay commissioner on Venmo (@${effectiveVenmoHandle})`}
-                  >
-                    <CreditCard className="w-3 h-3 text-[#008cff] shrink-0" />
-                    <span>Venmo</span>
-                  </a>
+                  <VenmoPayButton handle={effectiveVenmoHandle} note={`PocketPicks Bracket - ${poolData.name}`} />
                 )}
               </div>
             ) : null}
@@ -1303,7 +1279,7 @@ function BracketApp() {
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
+              className={`${user ? "hidden sm:inline-flex" : ""} p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer`}
               title="Toggle theme"
             >
               {resolvedTheme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -1357,6 +1333,14 @@ function BracketApp() {
                         Settings
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleTheme}
+                      className="sm:hidden w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+                    >
+                      {resolvedTheme === "dark" ? <Sun className="w-4 h-4 text-slate-400" /> : <Moon className="w-4 h-4 text-slate-400" />}
+                      {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
                     </button>
                     <div className="border-t border-slate-100 dark:border-slate-800 my-1" />
                     <button

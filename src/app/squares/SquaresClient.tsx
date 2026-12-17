@@ -42,6 +42,7 @@ import {
   LogOut,
   Eraser,
   CreditCard,
+  Share2,
   ShieldAlert,
   Lock,
 } from "lucide-react";
@@ -49,6 +50,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
 import { TeamLogo } from "@/components/TeamLogo";
 import { GameSwitcherDropdown } from "@/components/GameSwitcherDropdown";
+import { VenmoPayButton } from "@/components/VenmoPayButton";
 import { auth } from "@/lib/firebase";
 import { buildVenmoPayUrl } from "@/lib/payouts";
 import { fireCelebrationConfetti } from "@/lib/confetti";
@@ -1672,34 +1674,15 @@ function SquaresPoolApp() {
               onCreate={openCreateModal}
             />
             <div className="min-w-0 flex items-center gap-2">
-              <h1 className="text-sm sm:text-base font-black tracking-tight leading-none text-slate-900 dark:text-white truncate max-w-[140px] sm:max-w-[200px]">
+              <h1 className="text-sm sm:text-base font-black tracking-tight leading-none text-slate-900 dark:text-white truncate sm:max-w-[260px]">
                 <span className="truncate">{poolId ? (board.title || "Super Bowl Squares") : user ? (board.title || "Super Bowl Squares") : "Super Bowl Squares"}</span>
               </h1>
-              {poolId && (
-                <button
-                  type="button"
-                  onClick={() => setShowShareModal(true)}
-                  className="inline-flex items-center text-[10px] sm:text-[11px] font-mono font-black tracking-wider px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 transition cursor-pointer shrink-0"
-                  title="Click to view share code and link"
-                >
-                  <span>{currentJoinCode || poolId.replace(/^sb-/, "").toUpperCase()}</span>
-                </button>
-              )}
               {poolId && effectiveVenmoHandle && (
-                <a
-                  href={buildVenmoPayUrl(
-                    effectiveVenmoHandle,
-                    board.costPerSquare > 0 ? board.costPerSquare : 0,
-                    `PocketPicks Squares - ${board.title || "Squares"}`
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg bg-[#008cff]/10 hover:bg-[#008cff]/20 text-[#008cff] border border-[#008cff]/30 transition shrink-0 cursor-pointer"
-                  title={`Pay commissioner on Venmo (@${effectiveVenmoHandle})`}
-                >
-                  <CreditCard className="w-3 h-3 text-[#008cff] shrink-0" />
-                  <span>Venmo</span>
-                </a>
+                <VenmoPayButton
+                  handle={effectiveVenmoHandle}
+                  amount={board.costPerSquare > 0 ? board.costPerSquare : 0}
+                  note={`PocketPicks Squares - ${board.title || "Squares"}`}
+                />
               )}
             </div>
             </div>
@@ -1740,11 +1723,27 @@ function SquaresPoolApp() {
               </span>
             )}
 
+            {/* Invite: the share dialog shows the board code and links */}
+            {poolId && (
+              <button
+                type="button"
+                onClick={() => setShowShareModal(true)}
+                className="inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors shrink-0 cursor-pointer"
+                title="Invite friends to this board"
+                aria-label="Invite"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Invite</span>
+              </button>
+            )}
+
+            {/* Theme Toggle (in the account menu on phones when signed in) */}
             <button
               type="button"
               onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-              className="p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer"
+              className={`${user ? "hidden sm:inline-flex" : ""} p-1.5 sm:p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 cursor-pointer`}
               title="Toggle Theme"
+              aria-label="Toggle theme"
             >
               {resolvedTheme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -1792,6 +1791,14 @@ function SquaresPoolApp() {
                         Settings
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+                      className="sm:hidden w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+                    >
+                      {resolvedTheme === "dark" ? <Sun className="w-4 h-4 text-slate-400" /> : <Moon className="w-4 h-4 text-slate-400" />}
+                      {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
                     </button>
                     <div className="border-t border-slate-100 dark:border-slate-800 my-1" />
                     <button
