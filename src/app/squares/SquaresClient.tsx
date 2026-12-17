@@ -51,6 +51,18 @@ import { useTheme } from "@/components/ThemeProvider";
 import { TeamLogo } from "@/components/TeamLogo";
 import { GameSwitcherDropdown } from "@/components/GameSwitcherDropdown";
 import { VenmoPayButton } from "@/components/VenmoPayButton";
+import { teamConference } from "@/lib/nfl-teams";
+import { SUPER_BOWL_TBD_TOP, SUPER_BOWL_TBD_LEFT } from "@/lib/squares-live-score";
+
+const SUPER_BOWL_TBD_OPTION = "super_bowl_tbd";
+
+// AFC is red and NFC is blue wherever a board names a conference
+const confTextClass = (conf: string) =>
+  conf === "AFC" ? "text-red-600 dark:text-red-400" : "text-sky-600 dark:text-sky-400";
+const confBadgeClass = (conf: string) =>
+  conf === "AFC"
+    ? "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/60 border border-red-200/60 dark:border-red-900/60"
+    : "text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 border border-sky-200/60 dark:border-sky-900/60";
 import { auth } from "@/lib/firebase";
 import { buildVenmoPayUrl } from "@/lib/payouts";
 import { fireCelebrationConfetti } from "@/lib/confetti";
@@ -389,6 +401,8 @@ function SquaresPoolApp() {
   const [syncStatus, setSyncStatus] = useState<"synced" | "saving" | "local">("local");
   const [isLoadingOnline, setIsLoadingOnline] = useState<boolean>(() => Boolean(searchParams.get("id")));
   const [filterUser, setFilterUser] = useState<string>("");
+  // On phones the four quarter cards sit above the grid; before kickoff they start folded up
+  const [showTrackerOnPhone, setShowTrackerOnPhone] = useState(false);
   const [selectedCell, setSelectedCell] = useState<{ r: number; c: number } | null>(null);
 
   // Live Score Tracker State
@@ -652,6 +666,11 @@ function SquaresPoolApp() {
   }, [liveGame, selectedGameId, availableGames]);
 
   // Effective commissioner Venmo handle
+  // Axis labels follow the real teams: a regular-season board can be two NFC teams, and the
+  // Super Bowl's top team isn't always the AFC champion
+  const topConf = teamConference(board.topTeam) ?? "AFC";
+  const leftConf = teamConference(board.leftTeam) ?? (topConf === "AFC" ? "NFC" : "AFC");
+
   const effectiveVenmoHandle = (isOwner && user?.venmoHandle)
     ? user.venmoHandle
     : (poolVenmoHandle || board.venmoHandle || (isOwner ? (user?.venmoHandle || "") : ""));
@@ -1474,6 +1493,47 @@ function SquaresPoolApp() {
     return { totalClaimed, remaining, percentage, userList, totalPot, fullPot, cost };
   }, [board.grid, board.costPerSquare]);
 
+  // The signed-in player's own squares, matched by the name the commissioner typed in
+  const myBoardName = useMemo(() => {
+    if (!user) return "";
+    const candidates = [user.name, user.username]
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .map((v) => v.trim().toLowerCase());
+    if (candidates.length === 0) return "";
+    const names = Object.values(board.grid).map((n) => (n || "").trim()).filter(Boolean);
+    return names.find((n) => candidates.includes(n.toLowerCase())) || "";
+  }, [user, board.grid]);
+
+  const digitsDrawn = useMemo(
+    () =>
+      board.leftNumbers.every((d) => /^\d$/.test(d)) &&
+      board.topNumbers.every((d) => /^\d$/.test(d)) &&
+      board.leftNumbers.join("") !== DEFAULT_LEFT_NUMBERS.join(""),
+    [board.leftNumbers, board.topNumbers]
+  );
+
+  const mySquares = useMemo(() => {
+    if (!myBoardName) return [];
+    const target = myBoardName.toLowerCase();
+    const out: Array<{ key: string; top: string; left: string }> = [];
+    for (let r = 0; r < 10; r++) {
+      for (let c = 0; c < 10; c++) {
+        if ((board.grid[`${r}_${c}`] || "").trim().toLowerCase() === target) {
+          out.push({ key: `${r}_${c}`, top: board.topNumbers[c], left: board.leftNumbers[r] });
+        }
+      }
+    }
+    return out;
+  }, [myBoardName, board.grid, board.topNumbers, board.leftNumbers]);
+
+  // Highlight a player's own squares as soon as the board loads (once, so clearing it sticks)
+  const autoHighlightDoneRef = useRef(false);
+  useEffect(() => {
+    if (!myBoardName || isOwner || autoHighlightDoneRef.current) return;
+    autoHighlightDoneRef.current = true;
+    setFilterUser((prev) => prev || myBoardName);
+  }, [myBoardName, isOwner]);
+
   const userSquareCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const name of Object.values(board.grid)) {
@@ -1524,6 +1584,14 @@ function SquaresPoolApp() {
       board.finalScore?.left
     );
   }, [board.q1Score, board.q2Score, board.q3Score, board.finalScore]);
+
+  const foldTrackerOnPhone = !showTrackerOnPhone && !isGameStarted && !hasAnyScores;
+  const payoutSummary = (() => {
+    const p = board.payouts;
+    if (!p || !(p.q1 || p.q2 || p.q3 || p.final)) return "";
+    const fmt = (v?: string | number) => (v ? `$${Number(v).toLocaleString()}` : "-");
+    return `Payouts: Q1 ${fmt(p.q1)} · Half ${fmt(p.q2)} · Q3 ${fmt(p.q3)} · Final ${fmt(p.final)}`;
+  })();
 
   // Auto-celebrate once when a new quarter winner is detected
   useEffect(() => {
@@ -2106,6 +2174,33 @@ function SquaresPoolApp() {
                   </button>
                 )}
               </div>
+
+              {/* The signed-in player's own squares and numbers */}
+              {mySquares.length > 0 && (
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 px-3 py-2.5">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 mb-1.5">
+                    Your squares ({mySquares.length})
+                  </div>
+                  {digitsDrawn ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {mySquares.map((sq) => (
+                        <span
+                          key={sq.key}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 text-[11px] font-bold text-slate-800 dark:text-slate-200 tabular-nums"
+                        >
+                          {getTeamNickname(board.topTeam) || topConf} {sq.top}
+                          <span className="text-slate-300 dark:text-slate-600">&middot;</span>
+                          {getTeamNickname(board.leftTeam) || leftConf} {sq.left}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80">
+                      Your numbers appear here once the commissioner draws the digits.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Spectator Live Score Banner (if game exists) */}
@@ -2115,16 +2210,16 @@ function SquaresPoolApp() {
                   {/* AFC Team */}
                   <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-end min-w-0">
                     <div className="text-right min-w-0">
-                      <div className="text-[9px] sm:text-[10px] font-extrabold text-red-600 dark:text-red-400 uppercase tracking-wider flex items-center justify-end gap-1">
+                      <div className={`text-[9px] sm:text-[10px] font-extrabold ${confTextClass(topConf)} uppercase tracking-wider flex items-center justify-end gap-1`}>
                         <Image
-                          src="https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/AFC.svg"
-                          alt="AFC"
+                          src={`https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/${topConf}.svg`}
+                          alt={topConf}
                           width={12}
                           height={12}
                           className="w-3 h-3 object-contain"
                           unoptimized
                         />
-                        AFC
+                        {topConf}
                       </div>
                       <div className="hidden sm:block text-xs sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap">
                         {liveGame.topTeam.name}
@@ -2169,16 +2264,16 @@ function SquaresPoolApp() {
                     </div>
                     <TeamLogo alt={liveGame.leftTeam.name} className="w-7 h-7 sm:w-10 sm:h-10 object-contain shrink-0" />
                     <div className="text-left min-w-0">
-                      <div className="text-[9px] sm:text-[10px] font-extrabold text-sky-600 dark:text-sky-400 uppercase tracking-wider flex items-center gap-1">
+                      <div className={`text-[9px] sm:text-[10px] font-extrabold ${confTextClass(leftConf)} uppercase tracking-wider flex items-center gap-1`}>
                         <Image
-                          src="https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/NFC.svg"
-                          alt="NFC"
+                          src={`https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/${leftConf}.svg`}
+                          alt={leftConf}
                           width={12}
                           height={12}
                           className="w-3 h-3 object-contain"
                           unoptimized
                         />
-                        NFC
+                        {leftConf}
                       </div>
                       <div className="hidden sm:block text-xs sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap">
                         {liveGame.leftTeam.name}
@@ -2389,16 +2484,16 @@ function SquaresPoolApp() {
                 {/* AFC Team */}
                 <div className="flex items-center gap-1.5 sm:gap-3 flex-1 justify-end min-w-0">
                   <div className="text-right min-w-0">
-                    <div className="text-[9px] sm:text-[10px] font-extrabold text-red-600 dark:text-red-400 uppercase tracking-wider flex items-center justify-end gap-1">
+                    <div className={`text-[9px] sm:text-[10px] font-extrabold ${confTextClass(topConf)} uppercase tracking-wider flex items-center justify-end gap-1`}>
                       <Image
-                        src="https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/AFC.svg"
-                        alt="AFC"
+                        src={`https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/${topConf}.svg`}
+                        alt={topConf}
                         width={12}
                         height={12}
                         className="w-3 h-3 object-contain"
                         unoptimized
                       />
-                      AFC
+                      {topConf}
                     </div>
                     <div className="hidden sm:block text-sm sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap">
                       {board.topTeam}
@@ -2451,16 +2546,16 @@ function SquaresPoolApp() {
                     <TeamLogo alt={board.leftTeam} className="w-6 h-6 sm:w-8 sm:h-8 object-contain" />
                   </div>
                   <div className="text-left min-w-0">
-                    <div className="text-[9px] sm:text-[10px] font-extrabold text-sky-600 dark:text-sky-400 uppercase tracking-wider flex items-center gap-1">
+                    <div className={`text-[9px] sm:text-[10px] font-extrabold ${confTextClass(leftConf)} uppercase tracking-wider flex items-center gap-1`}>
                       <Image
-                        src="https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/NFC.svg"
-                        alt="NFC"
+                        src={`https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/${leftConf}.svg`}
+                        alt={leftConf}
                         width={12}
                         height={12}
                         className="w-3 h-3 object-contain"
                         unoptimized
                       />
-                      NFC
+                      {leftConf}
                     </div>
                     <div className="hidden sm:block text-sm sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap">
                       {board.leftTeam}
@@ -2626,7 +2721,7 @@ function SquaresPoolApp() {
         <div className="hidden print:block mb-2 text-center">
           <h1 className="text-lg font-black text-black leading-tight">{board.title}</h1>
           <p className="text-xs font-semibold text-gray-700">
-            AFC: {board.topTeam || "AFC"} &bull; NFC: {board.leftTeam || "NFC"}
+            {topConf}: {board.topTeam || "AFC"} &bull; {leftConf}: {board.leftTeam || "NFC"}
             {stats.cost > 0 && ` • $${stats.cost} per square`}
             {isPrintingBlank && " • Blank Grid Sheet"}
           </p>
@@ -2694,7 +2789,23 @@ function SquaresPoolApp() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {foldTrackerOnPhone && (
+            <button
+              type="button"
+              onClick={() => setShowTrackerOnPhone(true)}
+              className="sm:hidden w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-left cursor-pointer"
+            >
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                {payoutSummary || "Quarter scores and payouts"}
+              </span>
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                {isReadOnly ? "Show" : "Edit"}
+                <ChevronDown className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          )}
+
+          <div className={`${foldTrackerOnPhone ? "hidden sm:grid" : "grid"} grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3`}>
             {[
               {
                 key: "q1" as const,
@@ -2902,16 +3013,16 @@ function SquaresPoolApp() {
         <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden mb-6">
           {/* Top Team Banner (AFC) above grid */}
           <div className="bg-slate-100/90 dark:bg-slate-800/80 px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-center gap-2 sm:gap-2.5 text-center">
-            <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-black uppercase text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/60 border border-red-200/60 dark:border-red-900/60 px-2 py-0.5 rounded-md tracking-wider">
+            <span className={`inline-flex items-center gap-1 text-[10px] sm:text-xs font-black uppercase ${confBadgeClass(topConf)} px-2 py-0.5 rounded-md tracking-wider`}>
               <Image
-                src="https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/AFC.svg"
-                alt="AFC"
+                src={`https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/${topConf}.svg`}
+                alt={topConf}
                 width={14}
                 height={14}
                 className="w-3.5 h-3.5 object-contain"
                 unoptimized
               />
-              AFC
+              {topConf}
             </span>
             <TeamLogo alt={board.topTeam} className="w-6 h-6 object-contain shrink-0" />
             <span className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wide">
@@ -2925,16 +3036,16 @@ function SquaresPoolApp() {
               {/* NFC Team Column on the Left - Flex sibling to table, perfectly matching height */}
               <div className="w-12 sm:w-14 bg-slate-100/90 dark:bg-slate-800/80 border-r border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center select-none py-4 shrink-0">
                 <div className="flex items-center justify-center gap-2.5 [writing-mode:vertical-lr] rotate-180 select-none">
-                  <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-black uppercase text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 border border-sky-200/60 dark:border-sky-900/60 px-2 py-0.5 rounded-md tracking-wider">
+                  <span className={`inline-flex items-center gap-1 text-[10px] sm:text-xs font-black uppercase ${confBadgeClass(leftConf)} px-2 py-0.5 rounded-md tracking-wider`}>
                     <Image
-                      src="https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/NFC.svg"
-                      alt="NFC"
+                      src={`https://static.www.nfl.com/image/upload/v1/league/api/clubs/logos/${leftConf}.svg`}
+                      alt={leftConf}
                       width={14}
                       height={14}
                       className="w-3.5 h-3.5 object-contain rotate-90"
                       unoptimized
                     />
-                    NFC
+                    {leftConf}
                   </span>
                   {/* Rotated logo sideways (rotate-90) to flow along the text direction */}
                   <div className="rotate-90 shrink-0">
@@ -2963,9 +3074,9 @@ function SquaresPoolApp() {
                       {/* Junction Cell for Coordinates */}
                       <th className="p-1 bg-slate-100 dark:bg-slate-800/90 border-b border-r border-slate-200 dark:border-slate-700/80 text-center align-middle">
                         <div className="text-[10px] font-extrabold leading-tight">
-                          <div className="text-red-600 dark:text-red-400">AFC &rarr;</div>
+                          <div className={`${confTextClass(topConf)}`}>{topConf} &rarr;</div>
                           <div className="border-t border-slate-300 dark:border-slate-600 my-0.5" />
-                          <div className="text-sky-600 dark:text-sky-400">NFC &darr;</div>
+                          <div className={`${confTextClass(leftConf)}`}>{leftConf} &darr;</div>
                         </div>
                       </th>
 
@@ -2977,7 +3088,7 @@ function SquaresPoolApp() {
                           className={`p-1 bg-slate-100 dark:bg-slate-800/90 border-b border-r border-slate-200 dark:border-slate-700/80 text-center transition select-none group last:border-r-0 ${
                             isReadOnly ? "cursor-default" : "hover:bg-slate-200/80 dark:hover:bg-slate-700/80 cursor-pointer"
                           }`}
-                          title={isReadOnly ? `AFC digit: ${num}` : "Click to edit top number"}
+                          title={isReadOnly ? `Column digit: ${num}` : "Click to edit top number"}
                         >
                           <span className={`text-base sm:text-lg font-black text-slate-900 dark:text-white transition ${!isReadOnly ? "group-hover:text-red-500" : ""}`}>
                             {num}
@@ -2996,7 +3107,7 @@ function SquaresPoolApp() {
                           className={`p-1 bg-slate-100 dark:bg-slate-800/90 border-b border-r border-slate-200 dark:border-slate-700/80 text-center transition select-none group ${
                             isReadOnly ? "cursor-default" : "hover:bg-slate-200/80 dark:hover:bg-slate-700/80 cursor-pointer"
                           }`}
-                          title={isReadOnly ? `NFC digit: ${rowLetter}` : "Click to edit row letter/number"}
+                          title={isReadOnly ? `Row digit: ${rowLetter}` : "Click to edit row letter/number"}
                         >
                           <span className={`text-base sm:text-lg font-black text-slate-900 dark:text-white transition ${!isReadOnly ? "group-hover:text-sky-500" : ""}`}>
                             {rowLetter}
@@ -3059,10 +3170,21 @@ function SquaresPoolApp() {
             </div>
           </div>
 
+          {/* Phones show about four columns at a time */}
+          <div className="sm:hidden px-4 py-2 border-t border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 text-center no-print">
+            Swipe the grid sideways to see all 10 columns &rarr;
+          </div>
+
           {/* Table Footer Instructions (Desktop only - hidden on mobile since touch users tap to enter) */}
           <div className="hidden sm:flex bg-slate-50 dark:bg-slate-800/40 px-4 py-2 border-t border-slate-200 dark:border-slate-800 items-center justify-between text-xs text-slate-500 dark:text-slate-400 no-print">
             <span className="text-[11px]">
+              {isReadOnly ? (
+                "Search a name, or tap someone in Participants, to highlight their squares."
+              ) : (
+                <>
               Click any square or header number to edit. Use <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold">Arrow Keys</kbd>, <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold">Tab</kbd>, or <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold">Enter</kbd> to move between squares.
+                </>
+              )}
             </span>
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
               {poolId ? "Online Synced" : "Auto-saved to device"}
@@ -3094,7 +3216,9 @@ function SquaresPoolApp() {
                 <Users className="w-8 h-8 opacity-40 mb-2" />
                 <p className="text-xs font-medium">No squares claimed yet.</p>
                 <p className="text-[11px] text-slate-400/80 mt-1">
-                  Click any cell in the 10x10 grid above to enter a participant&apos;s name.
+                  {isReadOnly
+                    ? "The commissioner fills in names as squares are bought."
+                    : "Click any cell in the 10x10 grid above to enter a participant's name."}
                 </p>
               </div>
             ) : (
@@ -3383,6 +3507,16 @@ function SquaresPoolApp() {
                   <select
                     value={createSelectedGameId || availableGames[0]?.id || ""}
                     onChange={(e) => {
+                      if (e.target.value === SUPER_BOWL_TBD_OPTION) {
+                        // Live scores link up on their own once ESPN lists the Super Bowl
+                        setCreateSelectedGameId(SUPER_BOWL_TBD_OPTION);
+                        setNewBoardTopTeam(SUPER_BOWL_TBD_TOP);
+                        setNewBoardLeftTeam(SUPER_BOWL_TBD_LEFT);
+                        if (!hasManualTitle) {
+                          setNewBoardTitle("Super Bowl LXI Squares");
+                        }
+                        return;
+                      }
                       const game = availableGames.find((g) => g.id === e.target.value);
                       if (game) {
                         setCreateSelectedGameId(game.id);
@@ -3395,6 +3529,7 @@ function SquaresPoolApp() {
                     }}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500 transition-colors cursor-pointer"
                   >
+                    <option value={SUPER_BOWL_TBD_OPTION}>Super Bowl LXI (teams TBD)</option>
                     {availableGames.map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.awayTeam} at {g.homeTeam} {g.status ? `(${g.status})` : ""}
@@ -3402,7 +3537,9 @@ function SquaresPoolApp() {
                     ))}
                   </select>
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                    Columns: {newBoardTopTeam} &bull; Rows: {newBoardLeftTeam}
+                    {createSelectedGameId === SUPER_BOWL_TBD_OPTION
+                      ? "Columns: AFC champion • Rows: NFC champion. Scores link up automatically once the teams are set."
+                      : <>Columns: {newBoardTopTeam} &bull; Rows: {newBoardLeftTeam}</>}
                   </p>
                 </div>
               ) : (
@@ -3539,7 +3676,7 @@ function SquaresPoolApp() {
             <form onSubmit={handleJoinSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-                  5-Digit Code or Share URL
+                  5-Character Code or Share URL
                 </label>
                 <input
                   type="text"

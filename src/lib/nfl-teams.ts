@@ -38,3 +38,20 @@ export function isTeamMatch(teamA?: string, teamB?: string): boolean {
   if (abbrA && abbrB && abbrA === abbrB) return true;
   return teamA.toLowerCase().trim() === teamB.toLowerCase().trim();
 }
+
+const AFC_TEAMS = new Set([
+  "BAL", "BUF", "CIN", "CLE", "DEN", "HOU", "IND", "JAX",
+  "KC", "LAC", "LV", "MIA", "NE", "NYJ", "PIT", "TEN",
+]);
+const NFC_TEAMS = new Set([
+  "ARI", "ATL", "CAR", "CHI", "DAL", "DET", "GB", "LAR",
+  "MIN", "NO", "NYG", "PHI", "SEA", "SF", "TB", "WAS",
+]);
+
+/** The team's conference from a name or abbreviation ("San Francisco 49ers" -> "NFC"), or null. */
+export function teamConference(input?: string): "AFC" | "NFC" | null {
+  const abbr = resolveTeamAbbr(input);
+  if (AFC_TEAMS.has(abbr)) return "AFC";
+  if (NFC_TEAMS.has(abbr)) return "NFC";
+  return null;
+}

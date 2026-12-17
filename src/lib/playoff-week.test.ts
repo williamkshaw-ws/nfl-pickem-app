@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadBracketPoolPayload, fetchLivePlayoffResults, getBracketPoolLockState } from "@/lib/bracket-server";
 import type { BracketPicks, PlayoffSeeds, PlayoffTeam } from "@/lib/playoff-bracket";
 import { NFL_TEAM_META } from "@/lib/playoff-bracket";
-import { resolveSquaresLiveScore, applyLiveQuartersToBoard } from "@/lib/squares-live-score";
+import { resolveSquaresLiveScore, applyLiveQuartersToBoard, SUPER_BOWL_TBD_TOP, SUPER_BOWL_TBD_LEFT } from "@/lib/squares-live-score";
+import { teamConference } from "@/lib/nfl-teams";
 import { validateAndSanitizeBoard } from "@/lib/squares-validation";
 
 // ---------------------------------------------------------------------------
@@ -416,6 +417,32 @@ describe("Super Bowl squares server sync", () => {
       final: synced.finalScore.top ? [synced.finalScore.top, synced.finalScore.left] : undefined,
     };
     expect(Object.fromEntries(Object.entries(got).filter(([, v]) => v))).toEqual(expected);
+  });
+
+  it("a board made before the teams were known follows the Super Bowl, AFC champion on top", async () => {
+    at("2027-02-15T09:00:00Z");
+    espn.current = [];
+    espn.weeks = { 5: [sbLive("final-ot")] };
+    const live = await resolveSquaresLiveScore({ topTeamQuery: SUPER_BOWL_TBD_TOP, leftTeamQuery: SUPER_BOWL_TBD_LEFT });
+    expect(live.gameFound).toBe(true);
+    // BUF (AFC) is the away team in ESPN's listing but still goes across the top
+    expect(live.matchedGame?.quarters.final).toMatchObject({ top: 27, left: 24, completed: true });
+  });
+
+  it("a Super Bowl board never latches onto the Pro Bowl or another game before the Super Bowl is listed", async () => {
+    at("2027-02-15T10:00:00Z");
+    espn.current = [...proBowl, sbLive("q1-end")].slice(0, 1);
+    espn.weeks = { 4: proBowl, 5: [] };
+    const live = await resolveSquaresLiveScore({ topTeamQuery: SUPER_BOWL_TBD_TOP, leftTeamQuery: SUPER_BOWL_TBD_LEFT });
+    expect(live.gameFound).toBe(false);
+  });
+
+  it("knows each team's conference from its name", () => {
+    expect(teamConference("San Francisco 49ers")).toBe("NFC");
+    expect(teamConference("Los Angeles Chargers")).toBe("AFC");
+    expect(teamConference("New York Giants")).toBe("NFC");
+    expect(teamConference("NYJ")).toBe("AFC");
+    expect(teamConference(SUPER_BOWL_TBD_TOP)).toBeNull();
   });
 
   it("falls back to the Super Bowl week, not the Pro Bowl, when the current scoreboard is empty", async () => {

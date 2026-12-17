@@ -2006,7 +2006,7 @@ export function LandingPage() {
               Join a Pool or Board
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">
-              Enter the 5-digit invite code or link for your NFL Pick&apos;em League or Super Bowl Squares Board.
+              Enter the 5-character invite code or link for your NFL Pick&apos;em League or Super Bowl Squares Board.
             </p>
 
             <form
@@ -2022,7 +2022,7 @@ export function LandingPage() {
             >
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  5-Digit Code or Share Link
+                  5-Character Code or Share Link
                 </label>
                 <div className="relative">
                   <input

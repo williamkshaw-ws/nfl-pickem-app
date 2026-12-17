@@ -128,11 +128,11 @@ export function SquaresShareModal({
           </button>
         </div>
 
-        {/* 5-Digit Board Code Box */}
+        {/* 5-Character Board Code Box */}
         <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-              5-Digit Board Code
+              5-Character Board Code
             </span>
             <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80 font-medium">
               For PocketPicks users

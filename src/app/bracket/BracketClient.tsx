@@ -1559,7 +1559,7 @@ function BracketApp() {
               Playoff Bracket Challenge
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-              Pick winners for all 13 postseason games with realistic reseeding and compete with friends. Create your own private bracket pool or join with a 5-digit code.
+              Pick winners for all 13 postseason games with realistic reseeding and compete with friends. Create your own private bracket pool or join with a 5-character code.
             </p>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
               <button

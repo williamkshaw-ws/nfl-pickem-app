@@ -1,5 +1,5 @@
 import type FirebaseFirestore from "firebase-admin/firestore";
-import { resolveTeamAbbr, isTeamMatch, NFL_ABBR_MAP } from "@/lib/nfl-teams";
+import { resolveTeamAbbr, isTeamMatch, NFL_ABBR_MAP, teamConference } from "@/lib/nfl-teams";
 import type { SquaresBoardState } from "@/lib/squares-validation";
 
 export interface CompetitorParsed {
@@ -220,6 +220,49 @@ async function fetchCurrentScoreboardGames(): Promise<ParsedGame[]> {
   return parsedGames;
 }
 
+/** Team names a board uses when it is made for the Super Bowl before the teams are known. */
+export const SUPER_BOWL_TBD_TOP = "AFC Champion";
+export const SUPER_BOWL_TBD_LEFT = "NFC Champion";
+
+export function isSuperBowlTbdBoard(topTeam?: string, leftTeam?: string): boolean {
+  return (
+    (topTeam || "").trim().toLowerCase() === SUPER_BOWL_TBD_TOP.toLowerCase() &&
+    (leftTeam || "").trim().toLowerCase() === SUPER_BOWL_TBD_LEFT.toLowerCase()
+  );
+}
+
+let cachedSuperBowl: { game: ParsedGame | null; expiresAt: number } | null = null;
+
+/** The Super Bowl (ESPN postseason week 5) once ESPN lists it with two real teams, else null. */
+async function fetchSuperBowlGame(): Promise<ParsedGame | null> {
+  const now = Date.now();
+  if (cachedSuperBowl && now < cachedSuperBowl.expiresAt) return cachedSuperBowl.game;
+  let game: ParsedGame | null = null;
+  try {
+    const res = await fetch(
+      "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=3&week=5",
+      { cache: "no-store", headers: { Accept: "application/json" } }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const events: EspnEvent[] = Array.isArray(data?.events) ? data.events : [];
+      for (const ev of events) {
+        const parsed = parseEvent(ev);
+        const homeConf = parsed ? teamConference(parsed.homeTeam.abbreviation) : null;
+        const awayConf = parsed ? teamConference(parsed.awayTeam.abbreviation) : null;
+        if (parsed && homeConf && awayConf && homeConf !== awayConf) {
+          game = parsed;
+          break;
+        }
+      }
+    }
+  } catch (e) {
+    console.error("Failed to fetch ESPN Super Bowl scoreboard:", e);
+  }
+  cachedSuperBowl = { game, expiresAt: now + SCOREBOARD_CACHE_TTL_MS };
+  return game;
+}
+
 export async function resolveSquaresLiveScore({
   topTeamQuery = "",
   leftTeamQuery = "",
@@ -233,11 +276,19 @@ export async function resolveSquaresLiveScore({
 
   let matched: ParsedGame | undefined;
 
-  if (requestedGameId) {
+  // A board made before the Super Bowl teams were known follows the Super Bowl itself,
+  // with the AFC champion across the top and the NFC champion down the side
+  const superBowlTbd = isSuperBowlTbdBoard(topTeamQuery, leftTeamQuery);
+  if (superBowlTbd) {
+    matched = (await fetchSuperBowlGame()) ?? undefined;
+  }
+
+  if (!superBowlTbd && requestedGameId) {
     matched = parsedGames.find((g) => g.id === requestedGameId);
   }
 
-  if (!matched && topTeamQuery && leftTeamQuery) {
+  // (A Super Bowl board never falls back to name matching: "AFC"/"NFC" would match the Pro Bowl)
+  if (!superBowlTbd && !matched && topTeamQuery && leftTeamQuery) {
     matched = parsedGames.find(
       (g) =>
         (isTeamMatch(g.homeTeam.displayName, topTeamQuery) &&
@@ -252,7 +303,7 @@ export async function resolveSquaresLiveScore({
   }
 
   let singleTeamMatched: ParsedGame | undefined;
-  if (!matched && (topTeamQuery || leftTeamQuery)) {
+  if (!superBowlTbd && !matched && (topTeamQuery || leftTeamQuery)) {
     singleTeamMatched = parsedGames.find(
       (g) =>
         isTeamMatch(g.homeTeam.displayName, topTeamQuery) ||
@@ -265,9 +316,10 @@ export async function resolveSquaresLiveScore({
   let gamePayload: MatchedSquaresGame | null = null;
   if (matched) {
     const g = matched;
-    const isTopHome =
-      isTeamMatch(g.homeTeam.displayName, topTeamQuery) ||
-      isTeamMatch(g.homeTeam.abbreviation, topTeamQuery);
+    const isTopHome = superBowlTbd
+      ? teamConference(g.homeTeam.abbreviation) === "AFC"
+      : isTeamMatch(g.homeTeam.displayName, topTeamQuery) ||
+        isTeamMatch(g.homeTeam.abbreviation, topTeamQuery);
 
     const topCompetitor = isTopHome ? g.homeTeam : g.awayTeam;
     const leftCompetitor = isTopHome ? g.awayTeam : g.homeTeam;
