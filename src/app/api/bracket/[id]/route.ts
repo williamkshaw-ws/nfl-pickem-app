@@ -15,13 +15,9 @@ import {
   GAME_ROUNDS,
   TEAM_BY_ABBR,
   sanitizeBracketLeaderboardForCaller,
+  pruneBracketPicks,
 } from "@/lib/playoff-bracket";
-import {
-  loadBracketPoolPayload,
-  resolveBracketLockTime,
-  fetchLivePlayoffSeeds,
-  fetchLivePlayoffResults,
-} from "@/lib/bracket-server";
+import { loadBracketPoolPayload, getBracketPoolLockState } from "@/lib/bracket-server";
 
 export const dynamic = "force-dynamic";
 
@@ -154,6 +150,14 @@ export async function POST(
           { status: 403 }
         );
       }
+      // Point values are part of the rules everyone picked under, so they freeze at kickoff
+      const scoringLock = await getBracketPoolLockState(poolData);
+      if (scoringLock.locked) {
+        return NextResponse.json(
+          { error: "Point values can't be changed once the first playoff game has started." },
+          { status: 403 }
+        );
+      }
       const rawRP = body.roundPoints || {};
       const newRoundPoints: BracketRoundPoints = {
         wild_card: Math.max(1, Math.min(50, Math.round(Number(rawRP.wild_card) || 1))),
@@ -234,29 +238,12 @@ export async function POST(
       const rawParticipants = Array.from(participantMap.values());
       const rankedLeaderboard = rankBracketParticipants(rawParticipants, results, newRoundPoints);
 
-      const seedsToEval =
-        poolData.isLocked &&
-        !poolData.isSimulated &&
-        poolData.seeds?.afc?.length === 7 &&
-        poolData.seeds?.nfc?.length === 7
-          ? poolData.seeds
-          : await fetchLivePlayoffSeeds();
-      const livePlayoff = await fetchLivePlayoffResults(seedsToEval);
-      const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
-      const hasCompletedResults = Object.values(results).some((r) => r?.isCompleted);
-      const realTournamentLocked = Boolean(
-        livePlayoff.anyGameStarted ||
-          Date.now() >= new Date(lockTime).getTime() ||
-          hasCompletedResults ||
-          (poolData.isLocked && !poolData.isSimulated)
-      );
-
       return NextResponse.json({
         success: true,
         roundPoints: newRoundPoints,
         leaderboard: sanitizeBracketLeaderboardForCaller(
           rankedLeaderboard,
-          realTournamentLocked,
+          scoringLock.locked,
           caller.uid
         ),
       });
@@ -284,34 +271,29 @@ export async function POST(
       }
     }
 
-    const seedsToEval =
-      poolData.isLocked &&
-      !poolData.isSimulated &&
-      poolData.seeds?.afc?.length === 7 &&
-      poolData.seeds?.nfc?.length === 7
-        ? poolData.seeds
-        : await fetchLivePlayoffSeeds();
-    const livePlayoff = await fetchLivePlayoffResults(seedsToEval);
+    const lockState = await getBracketPoolLockState(poolData);
     // Pools with leftover simulated results (simulation was removed) score against real results only
-    const results = poolData.isSimulated ? {} : poolData.results || {};
-    const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
-    const hasCompletedLive = Object.values(livePlayoff.results).some((r) => r?.isCompleted);
+    const results = lockState.storedResults;
 
-    // Automatic lock check: locks when first game begins, any game is completed, or pool is locked
-    const isAutoLocked = Boolean(
-      livePlayoff.anyGameStarted ||
-      hasCompletedLive ||
-      Object.values(results).some((r) => r?.isCompleted) ||
-      (Date.now() >= new Date(lockTime).getTime()) ||
-      (poolData.isLocked && !poolData.isSimulated)
-    );
-
-    if (isAutoLocked) {
+    if (lockState.locked) {
       return NextResponse.json(
         { error: "This bracket is locked. Picks cannot be changed once the first game has started." },
         { status: 403 }
       );
     }
+
+    if (!lockState.fieldSet) {
+      return NextResponse.json(
+        {
+          error: "The playoff field isn't set yet. Picks open once Week 18 is final and the Wild Card matchups are known.",
+          code: "field_not_set",
+        },
+        { status: 403 }
+      );
+    }
+
+    // Keep only picks that fit the real matchups (a stale or hand-made payload can't sneak in others)
+    const validPicks = pruneBracketPicks(safePicks, lockState.seeds);
 
     const roundPoints = poolData.roundPoints || DEFAULT_ROUND_POINTS;
 
@@ -330,7 +312,7 @@ export async function POST(
     }
 
     // Calculate score
-    const scoreResult = calculateBracketScore(safePicks, results, cleanTiebreaker || undefined, roundPoints);
+    const scoreResult = calculateBracketScore(validPicks, results, cleanTiebreaker || undefined, roundPoints);
     const now = new Date().toISOString();
 
     let finalUserName = typeof userName === "string" ? userName.trim().slice(0, 50) : "";
@@ -361,10 +343,10 @@ export async function POST(
         joinCode: poolData.joinCode || poolId,
         poolName: poolData.name,
         role: isOwner ? "commissioner" : "member",
-        picks: safePicks,
+        picks: validPicks,
         tiebreaker: cleanTiebreaker,
         score: scoreResult.score,
-        superBowlWinner: safePicks.super_bowl || "",
+        superBowlWinner: validPicks.super_bowl || "",
         updatedAt: now,
       },
       { merge: true }
@@ -430,10 +412,10 @@ export async function POST(
         id: caller.uid,
         userId: caller.uid,
         userName: finalUserName,
-        picks: safePicks,
+        picks: validPicks,
         tiebreaker: cleanTiebreaker,
         score: scoreResult.score,
-        superBowlWinner: safePicks.super_bowl || "",
+        superBowlWinner: validPicks.super_bowl || "",
         updatedAt: now,
       },
       leaderboard: sanitizeBracketLeaderboardForCaller(rankedLeaderboard, false, caller.uid),

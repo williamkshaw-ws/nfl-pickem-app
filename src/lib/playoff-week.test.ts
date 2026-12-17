@@ -3,7 +3,7 @@
  * playoff bracket (live scoring, hidden picks, lock time) and Super Bowl squares (server sync).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadBracketPoolPayload, fetchLivePlayoffResults } from "@/lib/bracket-server";
+import { loadBracketPoolPayload, fetchLivePlayoffResults, getBracketPoolLockState } from "@/lib/bracket-server";
 import type { BracketPicks, PlayoffSeeds, PlayoffTeam } from "@/lib/playoff-bracket";
 import { NFL_TEAM_META } from "@/lib/playoff-bracket";
 import { resolveSquaresLiveScore, applyLiveQuartersToBoard } from "@/lib/squares-live-score";
@@ -278,6 +278,31 @@ describe("playoff bracket walkthrough", () => {
     });
   };
 
+  it("before Week 18 is final: seeds are only a projection, so picks stay closed", async () => {
+    at("2027-01-10T20:00:00Z");
+    const tbd = (id: string, date: string) => espnEvent({ id, date, home: "TBD", away: "TBD" });
+    espn.weeks = { 1: [tbd("t1", WC_KICKOFF), tbd("t2", WC_KICKOFF), tbd("t3", WC_KICKOFF), tbd("t4", WC_KICKOFF), tbd("t5", WC_KICKOFF), tbd("t6", WC_KICKOFF)] };
+    const payload = await loadBracketPoolPayload(fakeDb(poolDb()), "P1", { uid: "alice" });
+    expect(payload!.pool.isLocked).toBe(false);
+    expect(payload!.pool.fieldSet).toBe(false);
+    const state = await getBracketPoolLockState({ results: {}, isLocked: false });
+    expect(state).toMatchObject({ locked: false, fieldSet: false });
+  });
+
+  it("stays closed while only some Wild Card games are decided", async () => {
+    at("2027-01-11T02:00:00Z");
+    espn.weeks = { 1: wcSchedule("pre").slice(0, 4) };
+    const state = await getBracketPoolLockState({ results: {}, isLocked: false });
+    expect(state).toMatchObject({ locked: false, fieldSet: false });
+  });
+
+  it("opens once all six Wild Card games are set", async () => {
+    at("2027-01-11T12:00:00Z");
+    espn.weeks = { 1: wcSchedule("pre") };
+    const state = await getBracketPoolLockState({ results: {}, isLocked: false });
+    expect(state).toMatchObject({ locked: false, fieldSet: true });
+  });
+
   it("reopens a pool left in the old simulated state before kickoff and clears the fake results", async () => {
     at("2027-01-12T15:00:00Z");
     espn.weeks = { 1: wcSchedule("pre") };
@@ -298,6 +323,7 @@ describe("playoff bracket walkthrough", () => {
     const payload = await loadBracketPoolPayload(fakeDb(cols), "P1", { uid: "alice" });
     expect(payload!.pool.isLocked).toBe(false);
     expect(payload!.pool.lockTime).toBe("2027-01-16T21:30:00.000Z");
+    expect(payload!.pool.fieldSet).toBe(true);
     const bob = payload!.leaderboard.find((e) => e.userId === "bob")!;
     const alice = payload!.leaderboard.find((e) => e.userId === "alice")!;
     expect(bob.picksHidden).toBe(true);

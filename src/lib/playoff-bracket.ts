@@ -737,8 +737,8 @@ export function rankBracketParticipants(
     }
   }
 
-  // Set explanation for the winner if they won on the tiebreaker
-  if (scored.length >= 2) {
+  // Explain how the winner won, but only once there is a winner: the Super Bowl is final
+  if (superBowlFinal && scored.length >= 2) {
     const winner = scored[0];
     const second = scored[1];
     const outscoredByIneligible =
@@ -771,6 +771,54 @@ export function rankBracketParticipants(
   }
 
   return scored;
+}
+
+const WILD_CARD_GAME_IDS: BracketGameId[] = ["afc_wc_1", "afc_wc_2", "afc_wc_3", "nfc_wc_1", "nfc_wc_2", "nfc_wc_3"];
+
+/**
+ * True once the playoff field is final: ESPN lists all six Wild Card games with real teams
+ * (it shows "TBD" until Week 18 decides them) and they match the seeds from the standings.
+ * Until then the seeds are only a projection, so brackets must not be filled in.
+ */
+export function isPlayoffFieldSet(
+  seeds: PlayoffSeeds | null | undefined,
+  wildCardPairs: Array<[string, string]>
+): boolean {
+  if (!seeds || seeds.source === "fallback" || seeds.afc?.length !== 7 || seeds.nfc?.length !== 7) {
+    return false;
+  }
+  const matchups = resolveBracketMatchups({}, seeds);
+  return WILD_CARD_GAME_IDS.every((id) => {
+    const home = matchups[id].homeTeam?.abbr;
+    const away = matchups[id].awayTeam?.abbr;
+    if (!home || !away) return false;
+    return wildCardPairs.some(([a, b]) => (a === home && b === away) || (a === away && b === home));
+  });
+}
+
+/**
+ * Drops picks that can't happen under these seeds: a team that isn't in that game, or a
+ * later-round pick that depends on one. Rounds are checked in order, so the result is a
+ * bracket a player could actually have clicked.
+ */
+export function pruneBracketPicks(picks: BracketPicks, seeds: PlayoffSeeds | null | undefined): BracketPicks {
+  const matchups = resolveBracketMatchups(picks, seeds);
+  const pruned: BracketPicks = {};
+  for (const id of Object.keys(GAME_ROUNDS) as BracketGameId[]) {
+    const winner = matchups[id].selectedWinner;
+    if (winner && picks[id] === winner) pruned[id] = winner;
+  }
+  return pruned;
+}
+
+/**
+ * Formats a Super Bowl score prediction as the bracket shows the game: NFC champion first
+ * (the away slot), AFC champion second (the home slot), named by the player's own picks.
+ */
+export function formatBracketTiebreaker(tiebreaker: TiebreakerPrediction, picks?: BracketPicks): string {
+  const nfc = picks?.nfc_champ || "NFC";
+  const afc = picks?.afc_champ || "AFC";
+  return `${nfc} ${tiebreaker.awayScore} - ${afc} ${tiebreaker.homeScore}`;
 }
 
 /**
@@ -990,6 +1038,8 @@ export interface BracketPool {
   creatorVenmoHandle?: string;
   venmoHandle?: string;
   isLocked: boolean;
+  /** Sent to the client only: true once the real Wild Card matchups are set and picks are open. */
+  fieldSet?: boolean;
   lockTime: string;
   results: SimulationResults;
   /** Legacy: set by the removed commissioner simulation. Cleared on the next load. */

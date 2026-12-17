@@ -30,6 +30,8 @@ import {
   LogOut,
   Plus,
   CreditCard,
+  Share2,
+  CalendarClock,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
@@ -78,6 +80,8 @@ import {
   GAME_ROUNDS,
   calculateTotalBracketPoints,
   calculateChampionConsensus,
+  pruneBracketPicks,
+  formatBracketTiebreaker,
 } from "@/lib/playoff-bracket";
 import type { AppError } from "@/lib/errors";
 import { useHasMounted } from "@/lib/useHasMounted";
@@ -310,6 +314,10 @@ function BracketApp() {
   });
   const seededTeamMap = useMemo(() => buildTeamMapFromSeeds(seeds), [seeds]);
   const [isLocked, setIsLocked] = useState(false);
+  // False until the real Wild Card matchups are known (after Week 18); the seeds are a projection until then
+  const [fieldSet, setFieldSet] = useState(true);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+  const picksClosed = isLocked || !fieldSet;
   const [leaderboard, setLeaderboard] = useState<BracketParticipant[]>([]);
   const [savingPicks, setSavingPicks] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -360,6 +368,7 @@ function BracketApp() {
               setSeeds(data.seeds || data.pool.seeds);
             }
             setIsLocked(!!data.pool.isLocked);
+            setFieldSet(data.pool.fieldSet !== false);
             setLeaderboard(data.leaderboard || []);
             setIsOwner(!!data.isOwner);
             setUserRole(data.role || "viewer");
@@ -388,7 +397,19 @@ function BracketApp() {
             }
 
             if (data.currentUserEntry?.picks) {
-              setPicks(data.currentUserEntry.picks);
+              const savedPicks: BracketPicks = data.currentUserEntry.picks;
+              const loadedSeeds: PlayoffSeeds | undefined = data.seeds || data.pool.seeds;
+              const validPicks = loadedSeeds ? pruneBracketPicks(savedPicks, loadedSeeds) : savedPicks;
+              const dropped = Object.keys(savedPicks).length - Object.keys(validPicks).length;
+              // Picks made against an older playoff picture can point at teams no longer in that game
+              if (dropped > 0 && !data.pool.isLocked) {
+                setPicks(validPicks);
+                showToast(
+                  `${dropped} of your picks no longer matched the playoff matchups and were cleared. Please finish your bracket.`
+                );
+              } else {
+                setPicks(savedPicks);
+              }
             } else {
               setPicks({});
             }
@@ -484,7 +505,7 @@ function BracketApp() {
   // Save picks and tiebreaker to Firestore backend for the active pool
   const savePicksToBackend = useCallback(
     async (newPicks: BracketPicks, newTb: TiebreakerPrediction) => {
-      if (!user || isLocked || !poolId) return;
+      if (!user || picksClosed || !poolId) return;
       setSavingPicks(true);
       try {
         const token = await getAuthToken();
@@ -514,8 +535,12 @@ function BracketApp() {
         } else {
           const errJson = await res.json().catch(() => ({}));
           if (res.status === 403) {
-            // The bracket locked while this page was open: stop accepting picks the server will reject
-            setIsLocked(true);
+            if (errJson.code === "field_not_set") {
+              setFieldSet(false);
+            } else {
+              // The bracket locked while this page was open: stop accepting picks the server will reject
+              setIsLocked(true);
+            }
           }
           showToast(errJson.error || "Your picks could not be saved. Please try again.");
         }
@@ -526,7 +551,7 @@ function BracketApp() {
         setSavingPicks(false);
       }
     },
-    [user, isLocked, poolId, getAuthToken, showToast]
+    [user, picksClosed, poolId, getAuthToken, showToast]
   );
 
   // Lock the bracket on screen at kickoff, even if the page was opened before the lock time.
@@ -544,19 +569,24 @@ function BracketApp() {
 
   const debouncedSavePicksToBackend = useCallback(
     (newPicks: BracketPicks, newTb: TiebreakerPrediction, delayMs = 600) => {
-      if (!user || isLocked || !poolId) return;
+      if (!user || picksClosed || !poolId) return;
       if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
       setSavingPicks(true);
       saveDebounceRef.current = setTimeout(() => {
         savePicksToBackend(newPicks, newTb);
       }, delayMs);
     },
-    [user, isLocked, poolId, savePicksToBackend]
+    [user, picksClosed, poolId, savePicksToBackend]
   );
 
   // Handle pick selection and cascade clearing of downstream invalid picks
   const handleSelectTeam = (gameId: BracketGameId, teamAbbr: string) => {
-    if (isLocked) return;
+    if (picksClosed) return;
+    if (!user) {
+      // Picks only save to an account: ask first instead of letting a guest fill a bracket that vanishes
+      setShowSignInPrompt(true);
+      return;
+    }
 
     const updated = { ...picks, [gameId]: teamAbbr };
     const newMatchups = resolveBracketMatchups(updated, seeds);
@@ -624,7 +654,11 @@ function BracketApp() {
 
   // Tiebreaker inputs change handler (debounced)
   const handleTiebreakerInputChange = (field: "home" | "away", rawVal: string) => {
-    if (isLocked) return;
+    if (picksClosed) return;
+    if (!user) {
+      setShowSignInPrompt(true);
+      return;
+    }
     const cleanStr = rawVal.replace(/[^0-9]/g, "").slice(0, 2);
     if (field === "home") {
       setHomeScoreInput(cleanStr);
@@ -1031,7 +1065,7 @@ function BracketApp() {
     return (
       <button
         type="button"
-        disabled={isLocked}
+        disabled={picksClosed}
         onClick={() => handleSelectTeam(gameId, team.abbr)}
         className={`w-full flex items-center justify-between px-1.5 xl:px-2 py-1.5 xl:py-1.5 2xl:py-2 rounded-xl text-left font-bold text-[11px] xl:text-[11px] 2xl:text-xs transition-all ${
           isPickCorrect
@@ -1041,7 +1075,7 @@ function BracketApp() {
             : isSelected
             ? "bg-emerald-600 text-white shadow-xs"
             : "bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/70 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
-        } ${isLocked ? "cursor-default opacity-90" : "cursor-pointer"}`}
+        } ${picksClosed ? "cursor-default opacity-90" : "cursor-pointer"}`}
       >
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <span
@@ -1093,10 +1127,11 @@ function BracketApp() {
 
   const sbHomeTeam = activeMatchups.super_bowl.homeTeam;
   const sbAwayTeam = activeMatchups.super_bowl.awayTeam;
-  const sbHomeName = sbHomeTeam?.name || "Home Team";
-  const sbAwayName = sbAwayTeam?.name || "Away Team";
-  const sbHomeNickname = sbHomeTeam?.nickname || getTeamNickname(sbHomeTeam) || "Home";
-  const sbAwayNickname = sbAwayTeam?.nickname || getTeamNickname(sbAwayTeam) || "Away";
+  // The Super Bowl slot is AFC champion (home) vs NFC champion (away), so name the boxes that way until picked
+  const sbHomeName = sbHomeTeam?.name || "AFC Champion";
+  const sbAwayName = sbAwayTeam?.name || "NFC Champion";
+  const sbHomeNickname = sbHomeTeam?.nickname || getTeamNickname(sbHomeTeam) || "AFC";
+  const sbAwayNickname = sbAwayTeam?.nickname || getTeamNickname(sbAwayTeam) || "NFC";
 
   // Super Bowl Champion Center Card
   const renderSuperBowlCenterCard = () => (
@@ -1117,7 +1152,7 @@ function BracketApp() {
             <span className="text-[10px] text-slate-400 font-bold">
               Total: {homeScoreInput || awayScoreInput ? (Number(homeScoreInput || 0) + Number(awayScoreInput || 0)) : "—"}
             </span>
-            {!isLocked && Boolean(homeScoreInput || awayScoreInput) && (
+            {!picksClosed && Boolean(homeScoreInput || awayScoreInput) && (
               <button
                 type="button"
                 onClick={() => {
@@ -1147,7 +1182,7 @@ function BracketApp() {
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
-              disabled={isLocked}
+              disabled={picksClosed}
               value={awayScoreInput}
               onChange={(e) => handleTiebreakerInputChange("away", e.target.value)}
               placeholder="0"
@@ -1163,7 +1198,7 @@ function BracketApp() {
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
-              disabled={isLocked}
+              disabled={picksClosed}
               value={homeScoreInput}
               onChange={(e) => handleTiebreakerInputChange("home", e.target.value)}
               placeholder="0"
@@ -1185,6 +1220,9 @@ function BracketApp() {
   }
 
   const cleanDisplayCode = poolId ? (poolData?.joinCode || poolId).toUpperCase() : "";
+  const bracketReturnPath = `/bracket?id=${encodeURIComponent(cleanDisplayCode || poolId || "")}`;
+  const signInHref = `/auth/login?redirect=${encodeURIComponent(bracketReturnPath)}`;
+  const signUpHref = `/auth/register?redirect=${encodeURIComponent(bracketReturnPath)}`;
   const effectiveVenmoHandle = (isOwner && user?.venmoHandle)
     ? user.venmoHandle
     : (poolData?.creatorVenmoHandle || poolData?.venmoHandle || (isOwner ? (user?.venmoHandle || "") : ""));
@@ -1248,29 +1286,18 @@ function BracketApp() {
 
           {/* Right: Brackets Dropdown & Theme & User Info */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Reset to Default Button in top navbar */}
-            <button
-              type="button"
-              onClick={() => setShowClearModal(true)}
-              disabled={isLocked || !hasPicksOrScores}
-              className={`inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl text-xs font-bold transition-colors shrink-0 ${
-                isLocked || !hasPicksOrScores
-                  ? "opacity-40 text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 cursor-not-allowed"
-                  : "bg-slate-100 hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 text-slate-700 dark:text-slate-300 cursor-pointer"
-              }`}
-              title={
-                isLocked
-                  ? "Picks are locked once the tournament kicks off"
-                  : !hasPicksOrScores
-                  ? "Bracket is already at default (no picks made)"
-                  : "Reset all picks and Super Bowl score back to default"
-              }
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-              <span className="hidden md:inline">Reset to Default</span>
-              <span className="md:hidden">Reset</span>
-            </button>
-
+            {/* Invite: the share dialog with the join code and direct link */}
+            {poolData && cleanDisplayCode && (
+              <button
+                type="button"
+                onClick={() => setShowShareModal(true)}
+                className="inline-flex items-center gap-1 p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors shrink-0 cursor-pointer"
+                title="Invite friends to this bracket pool"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Invite</span>
+              </button>
+            )}
 
             {/* Theme Toggle */}
             <button
@@ -1418,9 +1445,10 @@ function BracketApp() {
                   <button
                     type="button"
                     onClick={() => setShowClearModal(true)}
-                    disabled={isLocked || !hasPicksOrScores}
-                    className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 ${
-                      isLocked || !hasPicksOrScores
+                    disabled={picksClosed || !hasPicksOrScores}
+                    aria-label="Reset to Default"
+                    className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 ${
+                      picksClosed || !hasPicksOrScores
                         ? "opacity-40 text-slate-400 dark:text-slate-600 cursor-not-allowed"
                         : "text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                     }`}
@@ -1433,7 +1461,7 @@ function BracketApp() {
                     }
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                    <span>Reset to Default</span>
+                    <span className="hidden sm:inline">Reset to Default</span>
                   </button>
                 )}
               </div>
@@ -1449,7 +1477,12 @@ function BracketApp() {
                 </span>
 
                 {/* Lock Status indicator (automatically locks when first game begins) */}
-                {isLocked ? (
+                {!isLocked && !fieldSet ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wide bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20" title="Picks open once Week 18 is final and the Wild Card matchups are set">
+                    <CalendarClock className="w-3 h-3" />
+                    <span>Opens After Week 18</span>
+                  </span>
+                ) : isLocked ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wide bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20" title="Picks are locked for all games">
                     <Lock className="w-3 h-3" />
                     <span>Locked</span>
@@ -1460,8 +1493,8 @@ function BracketApp() {
                   </span>
                 )}
 
-                {/* Commissioner Point Values */}
-                {isOwner && (
+                {/* Commissioner Point Values (frozen once the first game kicks off) */}
+                {isOwner && !isLocked && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1607,6 +1640,40 @@ function BracketApp() {
             {/* TAB 1: BRACKET CANVAS VIEW */}
             {activeTab === "bracket" && (
               <div className="w-full flex flex-col gap-4 animate-in fade-in duration-200">
+                {!isLocked && !fieldSet && (
+                  <div className="flex items-start gap-2.5 px-3.5 py-3 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 text-sky-900 dark:text-sky-200">
+                    <CalendarClock className="w-4 h-4 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                    <p className="text-xs leading-relaxed">
+                      <span className="font-black">Projected field.</span> The playoff matchups aren&apos;t final yet, so
+                      picks open after Week 18, once all six Wild Card games are set. Until then this shows where teams
+                      stand today.
+                    </p>
+                  </div>
+                )}
+                {!user && !isLocked && fieldSet && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-3 rounded-2xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/60">
+                    <p className="text-xs leading-relaxed text-purple-900 dark:text-purple-200">
+                      <span className="font-black">Sign in to make your picks.</span> Your bracket is saved to your
+                      PocketPicks account, so you need one to play.
+                    </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Link
+                        href={signInHref}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-black transition"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>Sign In</span>
+                      </Link>
+                      <Link
+                        href={signUpHref}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-900/60 text-purple-700 dark:text-purple-300 text-xs font-bold transition"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Create Account</span>
+                      </Link>
+                    </div>
+                  </div>
+                )}
                 {/* Mobile View with swipe gesture support between rounds */}
                 <div
                   className="xl:hidden flex flex-col gap-4 w-full touch-pan-y"
@@ -1920,7 +1987,7 @@ function BracketApp() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    {isOwner && (
+                    {isOwner && !isLocked && (
                       <button
                         type="button"
                         onClick={() => {
@@ -2069,7 +2136,7 @@ function BracketApp() {
                       <table className="w-full text-left text-xs tabular-nums">
                         <thead>
                           <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 uppercase font-black tracking-wider text-[10px]">
-                            <th className="py-3.5 px-4 w-12 text-center">Rank</th>
+                            <th className="py-3.5 px-4 w-12 text-center">{isLocked ? "Rank" : "Ready"}</th>
                             <th className="py-3.5 px-4">Participant</th>
                             <th className="py-3.5 px-4 text-center">Super Bowl Pick</th>
                             <th className="py-3.5 px-4 text-center">Tiebreaker Prediction</th>
@@ -2102,7 +2169,16 @@ function BracketApp() {
                                 }`}
                               >
                                 <td className="py-3.5 px-4 text-center font-black">
-                                  {rank === 1 ? (
+                                  {!isLocked ? (
+                                    // Nobody is winning before a game is played: show whether each bracket is ready
+                                    totalPicks >= 13 && (isHidden ? entry.hasTiebreaker : Boolean(tb)) ? (
+                                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400" title="Bracket complete with a tiebreaker">
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-300 dark:text-slate-600" title="Bracket not finished yet">&ndash;</span>
+                                    )
+                                  ) : rank === 1 ? (
                                     <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300">
                                       🥇
                                     </span>
@@ -2182,7 +2258,7 @@ function BracketApp() {
                                   ) : tb ? (
                                     <div className="inline-flex flex-col items-center">
                                       <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                                        {tb.homeScore} - {tb.awayScore}
+                                        {formatBracketTiebreaker(tb, entry.picks)}
                                         <span className="text-[10px] text-slate-400 font-normal ml-1">
                                           ({(tb.totalScore ?? (tb.homeScore + tb.awayScore))} pts)
                                         </span>
@@ -2398,7 +2474,7 @@ function BracketApp() {
                     </div>
                     {viewingParticipant.tiebreaker && (
                       <span className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        Tiebreaker: {viewingParticipant.tiebreaker.homeScore} - {viewingParticipant.tiebreaker.awayScore} ({viewingParticipant.tiebreaker.totalScore ?? (viewingParticipant.tiebreaker.homeScore + viewingParticipant.tiebreaker.awayScore)} pts)
+                        Tiebreaker: {formatBracketTiebreaker(viewingParticipant.tiebreaker, viewingParticipant.picks)} ({viewingParticipant.tiebreaker.totalScore ?? (viewingParticipant.tiebreaker.homeScore + viewingParticipant.tiebreaker.awayScore)} pts)
                       </span>
                     )}
                   </div>
@@ -2808,7 +2884,7 @@ function BracketApp() {
       {/* MODAL 8: RULES & SCORING */}
       {showRulesModal && (
         <BracketRulesModal
-          isOwner={isOwner}
+          isOwner={isOwner && !isLocked}
           roundPoints={poolData?.roundPoints}
           totalPoolPoints={totalPoolPoints}
           onEditScoring={() => {
@@ -2832,6 +2908,56 @@ function BracketApp() {
           onSave={handleSaveScoring}
           onClose={() => setShowScoringModal(false)}
         />
+      )}
+
+      {/* Signed-out visitor tried to pick: picks only save to an account */}
+      {showSignInPrompt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          onClick={() => setShowSignInPrompt(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bracket-signin-title"
+            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <h3 id="bracket-signin-title" className="text-base font-black text-slate-900 dark:text-white">
+                Sign in to save your bracket
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowSignInPrompt(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-4">
+              Picks are saved to your PocketPicks account. Sign in, or create a free account, and you&apos;ll come
+              straight back to {poolData?.name || "this bracket"}.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Link
+                href={signInHref}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-black transition"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Sign In</span>
+              </Link>
+              <Link
+                href={signUpHref}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm font-bold transition"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Create Account</span>
+              </Link>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* FEEDBACK TOAST */}

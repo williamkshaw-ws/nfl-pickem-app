@@ -37,6 +37,10 @@ export default function Register() {
       if (redirect && redirect.startsWith("/")) {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state (URL or localStorage) after hydration
         setRedirectParam(redirect);
+        // Email sign-ups verify first and then log in, so remember where to send them afterwards
+        try {
+          localStorage.setItem("pending_redirect_after_auth", redirect);
+        } catch {}
       }
       const code = params.get("join") || localStorage.getItem("pending_join_code");
       if (code) {

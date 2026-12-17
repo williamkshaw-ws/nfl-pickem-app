@@ -3,6 +3,7 @@ import {
   rankBracketParticipants,
   sanitizeBracketLeaderboardForCaller,
   resolveBracketMatchups,
+  isPlayoffFieldSet,
   extractActualWinners,
   BracketParticipant,
   BracketPool,
@@ -25,6 +26,8 @@ export interface LivePlayoffSnapshot {
   results: SimulationResults;
   firstKickoffIso: string | null;
   anyGameStarted: boolean;
+  /** Wild Card games ESPN lists with real teams so far, as [home, away]. */
+  wildCardPairs: Array<[string, string]>;
 }
 
 const LIVE_RESULTS_TTL_MS = 60_000;
@@ -168,6 +171,7 @@ export async function fetchLivePlayoffResults(
   const completedByWeek: Record<number, ParsedEspnGame[]> = { 1: [], 2: [], 3: [], 4: [] };
   let firstKickoffMs: number | null = null;
   let anyGameStarted = false;
+  const wildCardPairs: Array<[string, string]> = [];
 
   try {
     const weeks = [1, 2, 3, 4, 5];
@@ -206,6 +210,10 @@ export async function fetchLivePlayoffResults(
         );
         if (!hasValidTeams) {
           continue;
+        }
+
+        if (week === 1) {
+          wildCardPairs.push([homeAbbr, awayAbbr]);
         }
 
         const eventMs = event?.date ? new Date(event.date).getTime() : NaN;
@@ -294,6 +302,7 @@ export async function fetchLivePlayoffResults(
     results,
     firstKickoffIso: firstKickoffMs !== null ? new Date(firstKickoffMs).toISOString() : null,
     anyGameStarted,
+    wildCardPairs,
   };
   cachedLiveResults.set(cacheKey, { data: snapshot, expiresAt: now + LIVE_RESULTS_TTL_MS });
   return snapshot;
@@ -379,6 +388,8 @@ export async function loadBracketPoolPayload(
   const canFreezeSeeds = activeSeeds.source !== "fallback";
 
   const isAutoLocked = realTournamentLocked;
+  // Picks open only once the real Wild Card matchups are known (after Week 18)
+  const fieldSet = realTournamentLocked || isPlayoffFieldSet(activeSeeds, livePlayoff.wildCardPairs);
 
   const userMap = new Map<string, { name?: string; username?: string; avatarColor?: string }>();
   userDocs.forEach((uDoc) => {
@@ -520,6 +531,7 @@ export async function loadBracketPoolPayload(
       creatorName: poolData.creatorName,
       creatorVenmoHandle: creatorVenmoHandle || undefined,
       isLocked: isAutoLocked,
+      fieldSet,
       lockTime,
       results: activeResults,
       roundPoints,
@@ -531,4 +543,30 @@ export async function loadBracketPoolPayload(
     isOwner,
     role: userRole,
   };
+}
+
+/**
+ * Whether a pool still takes changes, worked out the same way for every write:
+ * `locked` once the first playoff game kicks off, `fieldSet` once the real Wild Card
+ * matchups are known. Picks need fieldSet && !locked; point values need !locked.
+ */
+export async function getBracketPoolLockState(poolData: Partial<BracketPool>) {
+  const hasFrozenSeeds =
+    Boolean(poolData.isLocked) &&
+    !poolData.isSimulated &&
+    poolData.seeds?.afc?.length === 7 &&
+    poolData.seeds?.nfc?.length === 7;
+  const seeds: PlayoffSeeds = hasFrozenSeeds && poolData.seeds ? poolData.seeds : await fetchLivePlayoffSeeds();
+  const livePlayoff = await fetchLivePlayoffResults(seeds);
+  const storedResults: SimulationResults = poolData.isSimulated ? {} : poolData.results || {};
+  const lockTime = resolveBracketLockTime(poolData.lockTime, livePlayoff.firstKickoffIso);
+  const locked = Boolean(
+    livePlayoff.anyGameStarted ||
+      Object.values(livePlayoff.results).some((r) => r?.isCompleted) ||
+      Object.values(storedResults).some((r) => r?.isCompleted) ||
+      Date.now() >= new Date(lockTime).getTime() ||
+      (poolData.isLocked && !poolData.isSimulated)
+  );
+  const fieldSet = locked || isPlayoffFieldSet(seeds, livePlayoff.wildCardPairs);
+  return { seeds, livePlayoff, storedResults, lockTime, locked, fieldSet };
 }

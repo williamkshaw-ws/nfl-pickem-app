@@ -5,6 +5,13 @@ import {
   rankBracketParticipants,
   resolveBracketMatchups,
   sanitizeBracketLeaderboardForCaller,
+  isPlayoffFieldSet,
+  pruneBracketPicks,
+  formatBracketTiebreaker,
+  AFC_SEEDS,
+  NFC_SEEDS,
+  TEAM_BY_ABBR,
+  type BracketGameId,
   type BracketParticipant,
   type BracketPicks,
   type GameResult,
@@ -279,5 +286,56 @@ describe("bracket lock time (Wild Card kickoff)", () => {
     expect(resolveBracketLockTime(undefined, null)).toBe(DEFAULT_BRACKET_LOCK_TIME);
     expect(resolveBracketLockTime(undefined, "garbage")).toBe(DEFAULT_BRACKET_LOCK_TIME);
     expect(resolveBracketLockTime(undefined, "2026-09-10T00:20:00.000Z")).toBe(DEFAULT_BRACKET_LOCK_TIME);
+  });
+});
+
+describe("bracket field and stale picks", () => {
+  const seeds = { afc: AFC_SEEDS, nfc: NFC_SEEDS, source: "live" as const };
+  const wcPairs = (): Array<[string, string]> => {
+    const m = resolveBracketMatchups({}, seeds);
+    return (["afc_wc_1", "afc_wc_2", "afc_wc_3", "nfc_wc_1", "nfc_wc_2", "nfc_wc_3"] as BracketGameId[]).map(
+      (id) => [m[id].homeTeam!.abbr, m[id].awayTeam!.abbr]
+    );
+  };
+
+  it("is set only when ESPN lists all six Wild Card games and they match the seeds", () => {
+    expect(isPlayoffFieldSet(seeds, wcPairs())).toBe(true);
+    expect(isPlayoffFieldSet(seeds, wcPairs().slice(0, 5))).toBe(false);
+    // Swapped home/away still counts as the same game
+    expect(isPlayoffFieldSet(seeds, wcPairs().map(([h, a]) => [a, h]))).toBe(true);
+    // Standings that disagree with the schedule are not final
+    const pairs = wcPairs();
+    pairs[0] = [pairs[0][0], "ZZZ"];
+    expect(isPlayoffFieldSet(seeds, pairs)).toBe(false);
+    // Placeholder seeds never count
+    expect(isPlayoffFieldSet({ ...seeds, source: "fallback" }, wcPairs())).toBe(false);
+  });
+
+  it("drops picks for teams that are not in that game, and every later pick that depended on them", () => {
+    const m = resolveBracketMatchups({}, seeds);
+    const wcWinner = m.afc_wc_1.homeTeam!.abbr;
+    const outsider = Object.keys(TEAM_BY_ABBR).find(
+      (abbr) => ![...seeds.afc, ...seeds.nfc].some((t) => t.abbr === abbr)
+    )!;
+    const kept = pruneBracketPicks({ afc_wc_1: wcWinner }, seeds);
+    expect(kept).toEqual({ afc_wc_1: wcWinner });
+    const pruned = pruneBracketPicks({ afc_wc_1: outsider, afc_champ: outsider, super_bowl: outsider }, seeds);
+    expect(pruned).toEqual({});
+  });
+
+  it("labels a tiebreaker in the order the bracket shows it: NFC champion, then AFC champion", () => {
+    const tb = { homeScore: 20, awayScore: 24, totalScore: 44 };
+    expect(formatBracketTiebreaker(tb, { afc_champ: "BUF", nfc_champ: "CHI" })).toBe("CHI 24 - BUF 20");
+    expect(formatBracketTiebreaker(tb)).toBe("NFC 24 - AFC 20");
+  });
+
+  it("doesn't call anyone a winner before the Super Bowl is final", () => {
+    const sbPick = { super_bowl: "KC" } as BracketPicks;
+    const ranked = rankBracketParticipants(
+      [participant("a", "Amy", sbPick), participant("b", "Ben", sbPick, { homeScore: 30, awayScore: 20 })],
+      {}
+    );
+    expect(ranked.find((p) => p.id === "b")!.tiebreakerExplanation).toBeUndefined();
+    expect(ranked.find((p) => p.id === "a")!.tiebreakerExplanation).toMatch(/not eligible to win/);
   });
 });
