@@ -256,6 +256,18 @@ describe("admin users API", () => {
     expect(missingPool.status).toBe(404);
   });
 
+  it("requires a reason to unban too, and leaves the ban in place without one", async () => {
+    await banUserFromPool(db(), { ...BY_ADMIN, scope: "league", poolId: "LG1", userId: "alice" });
+    cols.users.alice.banned = true;
+    for (const extra of [{}, { scope: "league", poolId: "LG1" }]) {
+      const res = await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "unban", reason: " ", ...extra } }));
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/reason/);
+    }
+    expect(cols.users.alice.banned).toBe(true);
+    expect(cols.leagues.LG1.bannedUserIds).toEqual(["alice"]);
+  });
+
   it("requires a reason to ban, for the site and for a pool", async () => {
     for (const extra of [{}, { scope: "league", poolId: "LG1" }]) {
       for (const reason of [undefined, "", "   "]) {
@@ -276,7 +288,7 @@ describe("admin users API", () => {
     vi.setSystemTime(new Date("2026-12-17T13:00:00Z"));
     await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "ban", reason: "Chargeback fraud" } }));
     vi.setSystemTime(new Date("2026-12-17T13:05:00Z"));
-    await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "unban" } }));
+    await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "unban", reason: "Appeal accepted" } }));
     vi.setSystemTime(new Date("2026-12-17T13:10:00Z"));
     await adminAction(
       req("/api/admin/users/action", {
@@ -297,7 +309,9 @@ describe("admin users API", () => {
     expect(entries.map((e: { action: string; userId: string }) => `${e.action}:${e.userId}`).sort()).toEqual(
       ["ban:alice", "ban:bob", "unban:alice"]
     );
-    expect(entries.find((e: { action: string }) => e.action === "unban")).toMatchObject({ scope: "site", poolName: "Entire site" });
+    expect(entries.find((e: { action: string }) => e.action === "unban")).toMatchObject({
+      scope: "site", poolName: "Entire site", reason: "Appeal accepted",
+    });
 
     // Deleting an account removes its live ban records but keeps the trail
     await adminAction(req("/api/admin/users/action", { body: { userId: "bob", action: "delete" } }));
@@ -316,7 +330,7 @@ describe("admin users API", () => {
     expect(authCalls.updateUser).toEqual([]); // the account itself stays enabled
 
     const unban = await adminAction(
-      req("/api/admin/users/action", { body: { userId: "alice", action: "unban", scope: "squares", poolId: "sb-sq1x" } })
+      req("/api/admin/users/action", { body: { userId: "alice", action: "unban", scope: "squares", poolId: "sb-sq1x", reason: "Paid up" } })
     );
     expect(unban.status).toBe(200);
     expect(cols.squares_pools["sb-sq1x"].bannedUserIds).toEqual([]);
@@ -333,7 +347,7 @@ describe("admin users API", () => {
     expect(authCalls.updateUser).toContainEqual(["alice", { disabled: true }]);
     expect(cols.memberships.LG1_alice).toBeUndefined();
 
-    await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "unban" } }));
+    await adminAction(req("/api/admin/users/action", { body: { userId: "alice", action: "unban", reason: "Refund sorted" } }));
     expect(cols.users.alice).toMatchObject({ banned: false });
     expect(cols.user_bans["site__alice"]).toBeUndefined();
     expect(cols.leagues.LG2.bannedUserIds).toEqual(["alice"]);

@@ -58,6 +58,9 @@ export async function POST(request: Request) {
     if (action === "ban" && reason.length < 3) {
       throw new HttpError(400, "Please give a reason for the ban");
     }
+    if (action === "unban" && reason.length < 3) {
+      throw new HttpError(400, "Please give a reason for lifting the ban");
+    }
 
     if (!action || !["ban", "unban", "delete"].includes(action)) {
       throw new HttpError(
