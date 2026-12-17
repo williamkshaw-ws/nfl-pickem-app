@@ -3,7 +3,7 @@ import { Resend } from "resend";
 import { getDatabase, detectCurrentWeek } from "@/lib/storage";
 import { getLiveWeekGames, getEffectiveGamesByWeek } from "@/lib/live-schedule";
 import type { Game, UserPicks } from "@/types/nfl";
-import { calculateSurvivorStatus, SurvivorUserStatus } from "@/lib/scoring";
+import { calculateSurvivorStatus, resolveSurvivorStartWeek, SurvivorUserStatus } from "@/lib/scoring";
 import type { AppError } from "@/lib/errors";
 
 function getResendClient() {
@@ -176,7 +176,10 @@ export async function processKickoffReminders({
         rawPicks,
         leagueCurrentWeek,
         Math.max(activeWeek, leagueCurrentWeek),
-        lockPolicy
+        lockPolicy,
+        undefined,
+        Date.now(),
+        resolveSurvivorStartWeek(rawSettings, leagueData.createdAt, effectiveGamesByWeek)
       );
 
       const aliveCount = survivorStatuses.filter((s) => s.status === "Alive").length;

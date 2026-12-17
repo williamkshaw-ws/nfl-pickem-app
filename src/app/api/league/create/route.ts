@@ -61,6 +61,9 @@ export async function POST(request: Request) {
         leagueName: cleanName,
         seasonYear: 2026,
         currentWeek: activeWeekDetected,
+        // Survivor starts at the week the league was created, so a league made
+        // mid-season doesn't eliminate everyone for weeks already played.
+        survivorStartWeek: activeWeekDetected,
         lockPolicy: "game",
         autoPickPolicy: "none",
         tiebreakerRuleSummary: "Closest to total points",

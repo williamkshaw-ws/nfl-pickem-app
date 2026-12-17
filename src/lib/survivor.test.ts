@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateSurvivorStatus } from "@/lib/scoring";
+import { calculateSurvivorStatus, resolveSurvivorStartWeek } from "@/lib/scoring";
 import { game, picks, ms } from "@/test/fixtures";
 
 // Week 1: BAL beats KC, PHI beats DAL, ARI and SEA tie.
@@ -230,5 +230,84 @@ describe("survivor pick visibility before lock", () => {
 
     const afterThursday = run("first_game", ms("2026-09-18T00:15:00.000Z"));
     expect(afterThursday.rival.picksByWeek[2].teamId).toBe("DET");
+  });
+});
+
+describe("survivor leagues started mid-season", () => {
+  // League created between weeks 1 and 2: nobody could pick week 1.
+  it("doesn't eliminate anyone for a week before the league's start week", () => {
+    const out = statusOf(
+      calculateSurvivorStatus(
+        { 1: week1Final(), 2: week2() },
+        users("a", "b", "c"),
+        [survivor("a", 2, "GB"), survivor("b", 2, "CHI"), survivor("c", 2, "MIN")],
+        2,
+        2,
+        "game",
+        undefined,
+        ms("2026-09-20T22:00:00.000Z"),
+        2
+      )
+    );
+    expect(out.a.status).toBe("Alive");
+    expect(out.c.status).toBe("Alive");
+    expect(out.b).toMatchObject({ status: "Eliminated", eliminatedWeek: 2 });
+    expect(out.a.picksByWeek[1]).toBeUndefined();
+  });
+
+  it("still eliminates a player who skips the start week once it's over", () => {
+    const out = statusOf(
+      calculateSurvivorStatus(
+        { 1: week1Final(), 2: week2() },
+        users("a", "b"),
+        [survivor("a", 2, "GB")],
+        3,
+        2,
+        "game",
+        undefined,
+        AFTER_WEEK_2,
+        2
+      )
+    );
+    expect(out.a.status).toBe("Alive");
+    expect(out.b).toMatchObject({ status: "Eliminated", eliminatedWeek: 2 });
+  });
+
+  it("without a start week, the same league wipes out everyone in week 1 (old behavior)", () => {
+    const out = statusOf(
+      calculateSurvivorStatus(
+        { 1: week1Final(), 2: week2() },
+        users("a", "b"),
+        [survivor("a", 2, "GB"), survivor("b", 2, "GB")],
+        2,
+        2,
+        "game",
+        undefined,
+        ms("2026-09-20T22:00:00.000Z")
+      )
+    );
+    expect(out.a).toMatchObject({ status: "Eliminated", eliminatedWeek: 1 });
+  });
+});
+
+describe("resolveSurvivorStartWeek", () => {
+  const games = () => ({ 1: week1Final(), 2: week2() });
+
+  it("uses the stored start week when there is one", () => {
+    expect(resolveSurvivorStartWeek({ survivorStartWeek: 2 }, "2026-08-01T00:00:00.000Z", games())).toBe(2);
+  });
+
+  it("starts a preseason league at week 1", () => {
+    expect(resolveSurvivorStartWeek({}, "2026-08-01T00:00:00.000Z", games())).toBe(1);
+  });
+
+  it("starts a league created after week 1 at the next week with games left", () => {
+    expect(resolveSurvivorStartWeek({}, "2026-09-15T12:00:00.000Z", games())).toBe(2);
+    expect(resolveSurvivorStartWeek(undefined, { _seconds: AFTER_WEEK_1 / 1000 }, games())).toBe(2);
+  });
+
+  it("falls back to week 1 when the creation date is unknown or the stored week is invalid", () => {
+    expect(resolveSurvivorStartWeek({ survivorStartWeek: 0 }, undefined, games())).toBe(1);
+    expect(resolveSurvivorStartWeek({ survivorStartWeek: "x" }, "not a date", games())).toBe(1);
   });
 });

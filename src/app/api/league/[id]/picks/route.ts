@@ -10,7 +10,7 @@ import {
 } from "@/lib/server-auth";
 import { getDatabase } from "@/lib/storage";
 import { getLiveWeekGames, getEffectiveGamesByWeek } from "@/lib/live-schedule";
-import { calculateSurvivorStatus } from "@/lib/scoring";
+import { calculateSurvivorStatus, resolveSurvivorStartWeek } from "@/lib/scoring";
 import type { UserPicks } from "@/types/nfl";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -161,7 +161,8 @@ export async function POST(
           Math.max(targetWeek, currentWeek),
           lockPolicy,
           caller.uid,
-          now
+          now,
+          resolveSurvivorStartWeek(league.settings, league.createdAt, effectiveGamesByWeek)
         );
 
         const myStatus = statuses.find((s) => s.userId === targetUserId);

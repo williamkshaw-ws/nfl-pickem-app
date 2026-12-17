@@ -18,6 +18,7 @@ import {
   calculateWeeklyResults,
   calculateSeasonStandings,
   calculateSurvivorStatus,
+  resolveSurvivorStartWeek,
   applyAutoPicksToWeekPicks,
 } from "@/lib/scoring";
 import { normalizeVenmoHandle } from "@/lib/payouts";
@@ -438,7 +439,8 @@ export async function GET(
           Math.max(activeWeek, settings.currentWeek),
           settings.lockPolicy,
           caller.uid,
-          now
+          now,
+          resolveSurvivorStartWeek(rawSettings, league.createdAt, gamesByWeek)
         )
       : [];
 

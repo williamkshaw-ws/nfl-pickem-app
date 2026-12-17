@@ -609,6 +609,42 @@ export interface SurvivorUserStatus {
 }
 
 /**
+ * The week a league's survivor pool starts. Uses settings.survivorStartWeek
+ * when set; otherwise the first week with a game kicking off after the league
+ * was created (so a league made mid-season doesn't eliminate everyone for
+ * missing weeks that were already played). Falls back to week 1.
+ */
+export function resolveSurvivorStartWeek(
+  settings: { survivorStartWeek?: unknown } | undefined | null,
+  createdAt: unknown,
+  gamesByWeek: Record<number, Game[]>
+): number {
+  const stored = Number(settings?.survivorStartWeek);
+  if (Number.isInteger(stored) && stored >= 1 && stored <= 18) return stored;
+
+  let createdMs = NaN;
+  if (typeof createdAt === "number") createdMs = createdAt;
+  else if (typeof createdAt === "string") createdMs = new Date(createdAt).getTime();
+  else if (createdAt && typeof createdAt === "object") {
+    const c = createdAt as { toMillis?: () => number; _seconds?: number; seconds?: number };
+    if (typeof c.toMillis === "function") createdMs = c.toMillis();
+    else if (typeof c._seconds === "number") createdMs = c._seconds * 1000;
+    else if (typeof c.seconds === "number") createdMs = c.seconds * 1000;
+  }
+  if (!Number.isFinite(createdMs)) return 1;
+
+  const weeks = Object.keys(gamesByWeek)
+    .map((k) => parseInt(k, 10))
+    .filter((w) => Number.isInteger(w) && w >= 1 && w <= 18)
+    .sort((a, b) => a - b);
+  for (const w of weeks) {
+    const games = gamesByWeek[w] || [];
+    if (games.some((g) => new Date(g.date).getTime() > createdMs)) return w;
+  }
+  return 1;
+}
+
+/**
  * Calculates Survivor / Eliminator pool status across all weeks.
  * - Players who did not make a pick in any completed/locked week are eliminated in that week.
  * - Players who lose a game are eliminated (unless saved by mutual wipeout).
@@ -622,8 +658,12 @@ export function calculateSurvivorStatus(
   limitWeek: number,
   lockPolicy: string = "game",
   currentUserId?: string,
-  now: number = Date.now()
+  now: number = Date.now(),
+  startWeek: number = 1
 ): SurvivorUserStatus[] {
+  // Survivor starts at the league's first week (a league created mid-season
+  // starts at the week it was created), so earlier weeks never eliminate anyone.
+  const firstWeek = Math.max(1, Math.floor(startWeek) || 1);
   const userPicksByWeek: Record<string, Record<number, SurvivorPickInfo>> = {};
   const userResultByWeek: Record<string, Record<number, "won" | "lost" | "pending">> = {};
 
@@ -631,7 +671,7 @@ export function calculateSurvivorStatus(
     userPicksByWeek[u.id] = {};
     userResultByWeek[u.id] = {};
 
-    for (let w = 1; w <= limitWeek; w++) {
+    for (let w = firstWeek; w <= limitWeek; w++) {
       const userPick = rawAllPicks.find((p) => p.userId === u.id && p.week === w);
       const elimPick = userPick?.eliminatorPick;
       const gamesForW = gamesByWeek[w] || [];
@@ -709,32 +749,32 @@ export function calculateSurvivorStatus(
   let activeSurvivors = users.map((u) => u.id);
   const eliminatedWeekByUser: Record<string, number> = {};
 
-  // 1. Check Week 1 participation:
-  // In NFL survivor pools, players must participate from Week 1.
-  // If Week 1 is locked or completed, or currentWeek > 1:
-  // Any user who did not participate / make picks in Week 1 is eliminated in Week 1.
-  const week1Games = gamesByWeek[1] || [];
-  const isWeek1Locked =
-    currentWeek > 1 ||
-    (week1Games.length > 0 &&
-      week1Games.every(
+  // 1. Check first-week participation:
+  // Players must take part from the league's first survivor week. Once that
+  // week is locked or completed (or the season has moved past it), anyone with
+  // no picks in it is eliminated that week.
+  const firstWeekGames = gamesByWeek[firstWeek] || [];
+  const isFirstWeekLocked =
+    currentWeek > firstWeek ||
+    (firstWeekGames.length > 0 &&
+      firstWeekGames.every(
         (g) => g.status?.completed || now >= new Date(g.date).getTime()
       ));
 
-  if (isWeek1Locked) {
+  if (isFirstWeekLocked && firstWeek <= limitWeek) {
     for (const u of users) {
-      const hasWeek1Picks = rawAllPicks.some(
-        (p) => p.userId === u.id && p.week === 1 && (p.picks || p.eliminatorPick)
+      const hasFirstWeekPicks = rawAllPicks.some(
+        (p) => p.userId === u.id && p.week === firstWeek && (p.picks || p.eliminatorPick)
       );
-      if (!hasWeek1Picks) {
-        eliminatedWeekByUser[u.id] = 1;
+      if (!hasFirstWeekPicks) {
+        eliminatedWeekByUser[u.id] = firstWeek;
       }
     }
     activeSurvivors = activeSurvivors.filter((uid) => !eliminatedWeekByUser[uid]);
   }
 
   // 2. Week by week survivor progression
-  for (let w = 1; w <= limitWeek; w++) {
+  for (let w = firstWeek; w <= limitWeek; w++) {
     if (activeSurvivors.length <= 1) break;
 
     const weekHadSurvivorPicks = rawAllPicks.some((p) => p.week === w && !!p.eliminatorPick);
