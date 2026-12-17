@@ -885,8 +885,8 @@ export function LandingPage() {
                   autoCorrect="off"
                   spellCheck={false}
                   aria-label="Pool code"
-                  placeholder="Enter 5-digit code..."
-                  className="w-full sm:w-48 px-3 py-1.5 text-base sm:text-sm font-mono font-bold bg-transparent text-slate-900 dark:text-white placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none uppercase"
+                  placeholder="Have a code? Enter it"
+                  className="w-full sm:w-48 px-3 py-1.5 text-base sm:text-sm font-mono font-bold bg-transparent text-slate-900 dark:text-white placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 focus:outline-none uppercase"
                 />
                 {isHeroResolving && (
                   <Loader2 className="w-3.5 h-3.5 text-emerald-500 animate-spin absolute right-2" />
@@ -1033,7 +1033,8 @@ export function LandingPage() {
                       </div>
                       <div className="flex items-center min-w-0 gap-2">
                         <h3 className="font-black text-sm sm:text-base tracking-tight text-slate-900 dark:text-white truncate">
-                          Sunday Gridiron Club <span className="text-slate-400 dark:text-slate-500 font-medium hidden sm:inline">&apos;26</span>
+                          <span className="sm:hidden">Gridiron Club</span>
+                          <span className="hidden sm:inline">Sunday Gridiron Club</span> <span className="text-slate-400 dark:text-slate-500 font-medium hidden sm:inline">&apos;26</span>
                         </h3>
                         <span className="text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
                           Week 6
@@ -1149,7 +1150,8 @@ export function LandingPage() {
                         <Trophy className="w-3.5 h-3.5 sm:w-4 h-4 text-white" />
                       </div>
                       <h3 className="font-black text-sm sm:text-base tracking-tight text-slate-900 dark:text-white truncate">
-                        NFL Playoff Bracket Challenge
+                        <span className="sm:hidden">Playoff Bracket</span>
+                        <span className="hidden sm:inline">NFL Playoff Bracket Challenge</span>
                       </h3>
                     </div>
                     <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shrink-0">
@@ -1785,11 +1787,11 @@ export function LandingPage() {
       </section>
 
       {/* ─────────────────────────────────────────────────────────────
-          5. KEY FEATURES (COMPACT 2x3 MOBILE GRID)
+          5. HOW IT WORKS: 3 STEPS + FEATURE PILLS (one short section)
       ───────────────────────────────────────────────────────────── */}
       <section id="features" className="scroll-mt-16 py-10 sm:py-16 bg-slate-50 dark:bg-slate-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-7 sm:mb-12">
+          <div id="how-it-works" className="scroll-mt-16 text-center max-w-2xl mx-auto mb-6 sm:mb-10">
             <span className="text-xs font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-wider">
               Built for Commissioners &amp; Players
             </span>
@@ -1798,112 +1800,56 @@ export function LandingPage() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-cyan-100 dark:bg-cyan-950 text-cyan-600 dark:text-cyan-400 flex items-center justify-center mb-2.5">
-                <Zap className="w-4 h-4" />
-              </div>
-              <h4 className="font-black text-xs sm:text-base text-slate-900 dark:text-white">Live ESPN Sync</h4>
-              <p className="mt-1 text-[11px] sm:text-sm text-slate-600 dark:text-slate-400 leading-snug">
-                Game scores, standings, and quarter winners update automatically in real time.
-              </p>
-            </div>
+          <ol className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5 max-w-5xl mx-auto">
+            {[
+              {
+                title: "Start a pool",
+                body: PICKEM_LAUNCHED
+                  ? "Pick a Pick'em & Survivor league, a Playoff Bracket, or a Super Bowl Squares board. Setup takes 30 seconds."
+                  : "Pick a Playoff Bracket or a Super Bowl Squares board. Setup takes 30 seconds.",
+              },
+              {
+                title: "Invite your group",
+                body: "Share a 5-character code or a link. Anyone can view a Squares board without an account.",
+              },
+              {
+                title: "Watch it run itself",
+                body: "Scores sync live from ESPN, picks stay hidden until kickoff, and ties break automatically.",
+              },
+            ].map((step, i) => (
+              <li
+                key={step.title}
+                className="flex items-start gap-3.5 bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-2xs"
+              >
+                <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
+                  {i + 1}
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">{step.title}</h3>
+                  <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{step.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
 
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2.5">
-                <Lock className="w-4 h-4" />
-              </div>
-              <h4 className="font-black text-xs sm:text-base text-slate-900 dark:text-white">Anti-Peeking Locks</h4>
-              <p className="mt-1 text-[11px] sm:text-sm text-slate-600 dark:text-slate-400 leading-snug">
-                Picks stay hidden until kickoff so nobody can copy selections ahead of time.
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-2.5">
-                <Share2 className="w-4 h-4" />
-              </div>
-              <h4 className="font-black text-xs sm:text-base text-slate-900 dark:text-white">Easy Sharing</h4>
-              <p className="mt-1 text-[11px] sm:text-sm text-slate-600 dark:text-slate-400 leading-snug">
-                Invite friends with a 5-digit league code or a view-only Squares link.
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-2.5">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <h4 className="font-black text-xs sm:text-base text-slate-900 dark:text-white">3-Tier Tiebreakers</h4>
-              <p className="mt-1 text-[11px] sm:text-sm text-slate-600 dark:text-slate-400 leading-snug">
-                Fair combined-score tiebreakers settle weekly and Super Bowl ties automatically.
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-2.5">
-                <Printer className="w-4 h-4" />
-              </div>
-              <h4 className="font-black text-xs sm:text-base text-slate-900 dark:text-white">Print &amp; PDF Ready</h4>
-              <p className="mt-1 text-[11px] sm:text-sm text-slate-600 dark:text-slate-400 leading-snug">
-                1-page printable Squares grids and Playoff Brackets ready for game day parties.
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-2.5">
-                <Smartphone className="w-4 h-4" />
-              </div>
-              <h4 className="font-black text-xs sm:text-base text-slate-900 dark:text-white">Mobile-First UI</h4>
-              <p className="mt-1 text-[11px] sm:text-sm text-slate-600 dark:text-slate-400 leading-snug">
-                Designed for quick thumb taps on your phone while watching Sunday kickoff.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─────────────────────────────────────────────────────────────
-          6. HOW IT WORKS (3 COMPACT STEPS)
-      ───────────────────────────────────────────────────────────── */}
-      <section id="how-it-works" className="scroll-mt-16 py-9 sm:py-14 border-t border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-8 max-w-5xl mx-auto">
-            <div className="flex items-start gap-3.5">
-              <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
-                1
-              </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">Pick Your Pool Type</h3>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Start a Pick&apos;em &amp; Survivor league, a Playoff Bracket, or a Super Bowl Squares board.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5">
-              <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
-                2
-              </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">Invite Your Group</h3>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Share your 5-digit league code or send out a public view-only Squares link.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5">
-              <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
-                3
-              </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">Track Live on Game Day</h3>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Watch live ESPN scores automatically update standings, brackets, and quarter payouts.
-                </p>
-              </div>
-            </div>
-          </div>
+          <ul className="mt-5 sm:mt-8 flex flex-wrap justify-center gap-2 max-w-4xl mx-auto">
+            {[
+              { icon: Zap, label: "Live ESPN scores", color: "text-cyan-600 dark:text-cyan-400" },
+              { icon: Lock, label: "Picks hidden until kickoff", color: "text-emerald-600 dark:text-emerald-400" },
+              { icon: Sparkles, label: "Automatic tiebreakers", color: "text-purple-600 dark:text-purple-400" },
+              { icon: Share2, label: "Share by code or link", color: "text-amber-600 dark:text-amber-400" },
+              { icon: Printer, label: "Printable PDFs", color: "text-indigo-600 dark:text-indigo-400" },
+              { icon: Smartphone, label: "Built for phones", color: "text-rose-600 dark:text-rose-400" },
+            ].map(({ icon: Icon, label, color }) => (
+              <li
+                key={label}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap shadow-2xs"
+              >
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${color}`} />
+                <span>{label}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
