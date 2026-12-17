@@ -5,7 +5,7 @@ import { BAN_AUDIT_COLLECTION, type BanAuditEntry } from "@/lib/pool-bans";
 
 export const dynamic = "force-dynamic";
 
-/** The ban audit trail for the admin users page, newest first. */
+/** The audit log for the admin users page, newest first. */
 export async function GET(request: Request) {
   try {
     await requireAdminSession(request);

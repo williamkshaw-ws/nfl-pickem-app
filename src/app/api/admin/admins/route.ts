@@ -11,6 +11,22 @@ import {
   type AdminAccount,
 } from "@/lib/admin-auth";
 import { adminDb, errorResponse, HttpError } from "@/lib/server-auth";
+import { writeBanAudit, type AuditAction } from "@/lib/pool-bans";
+
+/** Admin-account changes go in the audit log too, labelled with the admin's username. */
+function logAdminChange(owner: string, action: AuditAction, adminUsername: string) {
+  return writeBanAudit(adminDb(), {
+    action,
+    scope: "admin",
+    userId: "",
+    userLabel: adminUsername,
+    poolId: "",
+    poolCode: "",
+    poolName: "Admin access",
+    reason: "",
+    actor: { type: "admin", id: owner, name: owner },
+  });
+}
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +89,7 @@ export async function POST(request: Request) {
         createdBy: owner.username,
       };
       await ref.set(account);
+      await logAdminChange(owner.username, "admin_added", username);
       return NextResponse.json({ success: true, message: `Admin ${username} added` });
     }
 
@@ -87,10 +104,12 @@ export async function POST(request: Request) {
         },
         { merge: true }
       );
+      await logAdminChange(owner.username, "admin_password_reset", existing.username);
       return NextResponse.json({ success: true, message: `Password reset for ${existing.username}` });
     }
 
     await ref.delete();
+    await logAdminChange(owner.username, "admin_removed", existing.username);
     return NextResponse.json({ success: true, message: `Admin ${existing.username} removed` });
   } catch (err) {
     return errorResponse(err);

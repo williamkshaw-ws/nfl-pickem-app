@@ -37,7 +37,7 @@ const login = (await import("@/app/api/admin/login/route")).POST;
 const check = (await import("@/app/api/admin/check/route")).GET;
 const admins = await import("@/app/api/admin/admins/route");
 const userAction = (await import("@/app/api/admin/users/action/route")).POST;
-const banLog = (await import("@/app/api/admin/ban-log/route")).GET;
+const banLog = (await import("@/app/api/admin/audit-log/route")).GET;
 
 let ip = 0;
 function req(path: string, opts: { cookie?: string; body?: unknown } = {}) {
@@ -105,9 +105,9 @@ describe("separate admin logins", () => {
     expect(ban.status).toBe(200);
     await userAction(req("/api/admin/users/action", { cookie: owner, body: { userId: "alice", action: "unban", reason: "Appeal" } }));
 
-    const { entries } = await (await banLog(req("/api/admin/ban-log", { cookie: sam }))).json();
+    const { entries } = await (await banLog(req("/api/admin/audit-log", { cookie: sam }))).json();
     const by = Object.fromEntries(entries.map((e: { action: string; actorName: string }) => [e.action, e.actorName]));
-    expect(by).toEqual({ ban: "sam", unban: OWNER });
+    expect(by).toEqual({ ban: "sam", unban: OWNER, admin_added: OWNER });
   });
 
   it("only lets the owner manage admins, and keeps the owner's name reserved", async () => {
@@ -152,5 +152,14 @@ describe("separate admin logins", () => {
     expect((await post({ action: "remove", username: "sam" })).status).toBe(200);
     expect(await whoAmI(after)).toBeNull();
     expect(await signIn("sam", "sams-new-password")).toBe("");
+
+    // Each admin-account change is in the audit log, without any password
+    const log = Object.values(cols.ban_audit_log);
+    expect(log.map((e) => `${e.action}:${e.userLabel}:${e.actorName}`).sort()).toEqual([
+      `admin_added:sam:${OWNER}`,
+      `admin_password_reset:sam:${OWNER}`,
+      `admin_removed:sam:${OWNER}`,
+    ]);
+    expect(JSON.stringify(log)).not.toMatch(/sams-|scrypt/);
   });
 });

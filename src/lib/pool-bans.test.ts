@@ -20,6 +20,7 @@ vi.mock("@/lib/firebase-admin", () => ({
     verifyIdToken: async (token: string) => ({ uid: token, email: `${token}@example.test`, email_verified: true }),
     updateUser: async (...args: unknown[]) => void authCalls.updateUser.push(args),
     revokeRefreshTokens: async (uid: string) => void authCalls.revoke.push(uid),
+    deleteUser: async () => {},
     getUser: async (uid: string) => (uid === "dave" ? { uid, email: "dave.w@example.test", displayName: "Dave W" } : { uid }),
     listUsers: async () => ({ users: [] }),
   },
@@ -41,7 +42,8 @@ const squaresPost = (await import("@/app/api/squares/[id]/route")).POST;
 const poolMembers = (await import("@/app/api/pool/members/route")).GET;
 const adminAction = (await import("@/app/api/admin/users/action/route")).POST;
 const adminList = (await import("@/app/api/admin/users/route")).GET;
-const banLog = (await import("@/app/api/admin/ban-log/route")).GET;
+const banLog = (await import("@/app/api/admin/audit-log/route")).GET;
+const selfDelete = (await import("@/app/api/user/delete/route")).POST;
 
 const db = () => fakeFirestore(cols) as unknown as FirebaseFirestore.Firestore;
 const BY_ADMIN = { reason: "Test reason", actor: { type: "admin" as const, id: "bill-admin", name: "bill-admin" } };
@@ -298,7 +300,7 @@ describe("admin users API", () => {
 
     vi.useRealTimers();
     expect(cols.users.alice.banReason).toBeUndefined();
-    const res = await banLog(req("/api/admin/ban-log"));
+    const res = await banLog(req("/api/admin/audit-log"));
     const { entries } = await res.json();
     expect(entries).toHaveLength(3);
     // Newest first
@@ -313,10 +315,26 @@ describe("admin users API", () => {
       scope: "site", poolName: "Entire site", reason: "Appeal accepted",
     });
 
-    // Deleting an account removes its live ban records but keeps the trail
-    await adminAction(req("/api/admin/users/action", { body: { userId: "bob", action: "delete" } }));
+    // Deleting an account needs a reason, removes its live ban records, keeps the trail and logs itself
+    const noReason = await adminAction(req("/api/admin/users/action", { body: { userId: "bob", action: "delete" } }));
+    expect(noReason.status).toBe(400);
+    expect(cols.users.bob).toBeDefined();
+    await adminAction(req("/api/admin/users/action", { body: { userId: "bob", action: "delete", reason: "Duplicate account" } }));
+    expect(cols.users.bob).toBeUndefined();
     expect(cols.user_bans?.["bracket__abc123__bob"]).toBeUndefined();
-    expect(auditLog()).toHaveLength(3);
+    expect(auditLog()).toHaveLength(4);
+    expect(auditLog().find((e) => e.action === "delete_account")).toMatchObject({
+      scope: "account", userId: "bob", userLabel: "@bob", reason: "Duplicate account", actorName: "bill-admin",
+    });
+  });
+
+  it("logs a user deleting their own account", async () => {
+    const res = await selfDelete(req("/api/user/delete", { uid: "carol", method: "POST" }));
+    expect(res.status).toBe(200);
+    expect(cols.users.carol).toBeUndefined();
+    expect(auditLog()).toEqual([
+      expect.objectContaining({ action: "self_delete", userId: "carol", userLabel: "@carol", actorType: "user", actorName: "@carol" }),
+    ]);
   });
 
   it("bans from one pool and unbans per scope", async () => {

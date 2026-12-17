@@ -109,7 +109,7 @@ export default function AdminAccountsPanel({
       {open && (
         <div className="px-6 pb-6 space-y-4 border-t border-slate-200 dark:border-slate-800 pt-4">
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Each admin signs in to this page with their own username and password, so the ban log shows who did what.
+            Each admin signs in to this page with their own username and password, so the audit log shows who did what.
             Admins can do everything here except manage other admins. Resetting a password or removing an admin signs
             them out straight away.
           </p>

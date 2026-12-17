@@ -58,6 +58,9 @@ export async function POST(request: Request) {
     if (action === "ban" && reason.length < 3) {
       throw new HttpError(400, "Please give a reason for the ban");
     }
+    if (action === "delete" && reason.length < 3) {
+      throw new HttpError(400, "Please give a reason for deleting this account");
+    }
     if (action === "unban" && reason.length < 3) {
       throw new HttpError(400, "Please give a reason for lifting the ban");
     }
@@ -214,6 +217,18 @@ export async function POST(request: Request) {
       // Read user doc first so we can release their username reservation
       const userDocSnap = await db.collection("users").doc(userId).get();
       const username = userDocSnap.data()?.username;
+
+      // Log first, while the profile still exists to name them in the audit log
+      await writeBanAudit(db, {
+        action: "delete_account",
+        scope: "account",
+        userId,
+        poolId: "",
+        poolCode: "",
+        poolName: "Account",
+        reason,
+        actor,
+      });
 
       // 1. If user is commissioner of any leagues, reassign commissioner to the next member
       const commishLeaguesSnap = await db

@@ -7,6 +7,7 @@ import {
   reassignLeagueCommissioner,
   reassignUserBracketAndSquaresPools,
 } from "@/lib/server-auth";
+import { writeBanAudit } from "@/lib/pool-bans";
 import { adminAuth } from "@/lib/firebase-admin";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -32,6 +33,18 @@ export async function POST(request: Request) {
     // Get user doc to clean up username reservation
     const userDocSnap = await db.collection("users").doc(userId).get();
     const username = userDocSnap.data()?.username;
+
+    // Keep a trail for admins (the audit log on /users) before the profile is gone
+    await writeBanAudit(db, {
+      action: "self_delete",
+      scope: "account",
+      userId,
+      poolId: "",
+      poolCode: "",
+      poolName: "Account",
+      reason: "Deleted their own account",
+      actor: { type: "user", id: userId, name: username ? `@${username}` : "The user" },
+    }).catch((e) => console.warn("Audit log warning:", e));
 
     // 1. If user is commissioner of any leagues, reassign to next member or delete empty league
     const commishLeaguesSnap = await db

@@ -29,20 +29,34 @@ export const POOL_COLLECTION: Record<PoolBanScope, string> = {
 };
 
 export const USER_BANS_COLLECTION = "user_bans";
-/** Append-only trail of every ban and unban: who did it, to whom, where and why. */
+/**
+ * Append-only audit trail (shown as "Audit Log" on /users): every ban and unban, account deletion
+ * and admin-account change, with who did it, to whom, where and why. The collection keeps its
+ * original name so existing entries stay in place.
+ */
 export const BAN_AUDIT_COLLECTION = "ban_audit_log";
 export const MAX_BAN_REASON_LENGTH = 500;
 
-/** Who placed or lifted a ban: an admin (by admin username) or a league commissioner (by uid). */
+/** Who acted: an admin (by admin username), a league commissioner (by uid) or the user themselves. */
 export interface BanActor {
-  type: "admin" | "commissioner";
+  type: "admin" | "commissioner" | "user";
   id: string;
   name: string;
 }
 
+export type AuditAction =
+  | "ban"
+  | "unban"
+  | "delete_account"
+  | "self_delete"
+  | "admin_added"
+  | "admin_password_reset"
+  | "admin_removed";
+
 export interface BanAuditEntry {
-  action: "ban" | "unban";
-  scope: BanScope;
+  action: AuditAction;
+  /** A ban scope, "account" for deletions, or "admin" for admin-account changes. */
+  scope: BanScope | "account" | "admin";
   userId: string;
   /** The user's @username (or name) when the entry was written, so the log reads well after deletion. */
   userLabel: string;
@@ -254,7 +268,7 @@ export async function banUserFromPool(
     poolCode,
     poolName,
     reason: cleanBanReason(opts.reason),
-    bannedBy: opts.actor.type,
+    bannedBy: opts.actor.type === "commissioner" ? "commissioner" : "admin",
     bannedAt: new Date().toISOString(),
   };
   await db.collection(USER_BANS_COLLECTION).doc(banRecordId(scope, poolId, userId)).set(record);
