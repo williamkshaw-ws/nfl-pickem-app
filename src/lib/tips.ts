@@ -46,7 +46,7 @@ export const TIP_GAMES: GameTips[] = [
       },
       {
         title: "Missed picks score 0",
-        body: "unless your league auto-picks for you (home team, away team or better record). If your commissioner allows it, you can choose your own auto-pick in Account Settings.",
+        body: "unless your league auto-picks for you (home team, away team or better record). If your commissioner allows it, you can choose your own auto-pick in Account Settings. When the last game is auto-picked, you also get a 24-21 tiebreaker (24 for the auto-picked winner) so you can still win the week.",
       },
       {
         title: "See who can still win.",

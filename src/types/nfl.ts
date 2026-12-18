@@ -82,6 +82,7 @@ export interface UserPicks {
   picks: Record<string, string>; // gameId -> selectedTeamId
   autoPickedGameIds?: string[]; // gameIds auto-filled after lock
   tiebreaker?: TiebreakerPrediction;
+  autoTiebreaker?: boolean; // tiebreaker filled with the 24-21 auto-pick default
   eliminatorPick?: string;
   submittedAt: string;
   updatedAt: string;

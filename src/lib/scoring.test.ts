@@ -274,3 +274,52 @@ describe("auto-picks only fill games that are locked", () => {
     expect(out[0].picks).toEqual({ early: "MIA", late: "LAR" });
   });
 });
+
+describe("auto-picked tiebreaker game gets a default 24-21 tiebreaker", () => {
+  const games = [
+    game({ id: "early", home: "BUF", away: "MIA", date: "2026-09-13T17:00:00.000Z" }),
+    game({ id: "last", home: "LAR", away: "SF", date: "2026-09-13T20:25:00.000Z", homeRecord: "1-1", awayRecord: "2-0" }),
+  ];
+  const afterLast = ms("2026-09-13T21:00:00.000Z");
+
+  it("gives 24 to the auto-picked winner of the last game (away team here)", () => {
+    const out = applyAutoPicksToWeekPicks(games, [{ id: "a" }], [] as UserPicks[], 1, "record", "game", afterLast);
+    expect(out[0].picks.last).toBe("SF");
+    expect(out[0].tiebreaker).toEqual({ homeScore: 21, awayScore: 24, totalScore: 45 });
+    expect(out[0].autoTiebreaker).toBe(true);
+  });
+
+  it("gives 24 to the home team when auto-pick took the home team", () => {
+    const out = applyAutoPicksToWeekPicks(games, [{ id: "a" }], [] as UserPicks[], 1, "home", "game", afterLast);
+    expect(out[0].tiebreaker).toEqual({ homeScore: 24, awayScore: 21, totalScore: 45 });
+  });
+
+  it("keeps a tiebreaker the player entered", () => {
+    const existing = [{ ...picks("a", 1, { early: "MIA" }), tiebreaker: { homeScore: 30, awayScore: 10, totalScore: 40 } }];
+    const out = applyAutoPicksToWeekPicks(games, [{ id: "a" }], existing, 1, "home", "game", afterLast);
+    expect(out[0].tiebreaker).toEqual({ homeScore: 30, awayScore: 10, totalScore: 40 });
+    expect(out[0].autoTiebreaker).toBeUndefined();
+  });
+
+  it("adds nothing when the player picked the last game themselves", () => {
+    const existing = [picks("a", 1, { last: "LAR" })];
+    const out = applyAutoPicksToWeekPicks(games, [{ id: "a" }], existing, 1, "home", "game", afterLast);
+    expect(out[0].tiebreaker).toBeUndefined();
+  });
+
+  it("adds nothing before the last game locks", () => {
+    const out = applyAutoPicksToWeekPicks(games, [{ id: "a" }], [] as UserPicks[], 1, "home", "game", ms("2026-09-13T18:00:00.000Z"));
+    expect(out[0].tiebreaker).toBeUndefined();
+  });
+
+  it("lets an auto-picked entry win the week on the tiebreaker", () => {
+    const final = [
+      game({ id: "early", home: "BUF", away: "MIA", date: "2026-09-13T17:00:00.000Z", final: [20, 10] }),
+      game({ id: "last", home: "LAR", away: "SF", date: "2026-09-13T20:25:00.000Z", final: [24, 21] }),
+    ];
+    const existing = [{ ...picks("b", 1, { early: "BUF", last: "LAR" }), tiebreaker: tb(40, 10) }];
+    const results = calculateWeeklyResults(final, [user("a"), user("b")], existing, 1, "home", "game", afterLast);
+    expect(results.find((r) => r.userId === "a")?.isWeeklyWinner).toBe(true);
+    expect(results.find((r) => r.userId === "b")?.isWeeklyWinner).toBe(false);
+  });
+});

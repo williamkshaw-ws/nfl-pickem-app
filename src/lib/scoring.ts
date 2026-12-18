@@ -7,6 +7,7 @@ import {
   WeeklyPlayerResult,
   SeasonPlayerStanding,
   TiebreakerStats,
+  TiebreakerPrediction,
   isPickCorrect,
 } from "@/types/nfl";
 import { isGameLockedClient } from "@/lib/game-lock";
@@ -21,6 +22,10 @@ function parseTeamWinPct(record?: string): number {
   const total = wins + losses + ties;
   return total > 0 ? (wins + ties * 0.5) / total : -1;
 }
+
+/** Default tiebreaker for an auto-picked tiebreaker game: auto-picked winner 24, other team 21. */
+export const AUTO_TIEBREAKER_WINNER_SCORE = 24;
+export const AUTO_TIEBREAKER_LOSER_SCORE = 21;
 
 /**
  * Resolves the team ID to auto-pick for a missed Pick'em game.
@@ -82,6 +87,12 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
     return allPicks;
   }
 
+  // The tiebreaker game (marked, or the last game by kickoff), same choice as calculateWeeklyResults.
+  const tiebreakerGame =
+    games.find((g) => g.isTiebreakerGame) ||
+    [...games].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+  const tiebreakerGameLocked = lockedGames.some((g) => g.id === tiebreakerGame?.id);
+
   const weekPicksByUser = new Map<string, T>();
   const otherPicks: T[] = [];
   for (const p of allPicks) {
@@ -120,12 +131,31 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
       }
     }
 
+    // When auto-pick chose the tiebreaker game's winner and no tiebreaker was entered, give a default
+    // 24-21 score (24 to the auto-picked winner) so the auto-picked entry can still win the week.
+    let autoTiebreaker: TiebreakerPrediction | undefined;
+    if (
+      tiebreakerGame &&
+      tiebreakerGameLocked &&
+      !existing?.tiebreaker &&
+      autoIds.has(tiebreakerGame.id) &&
+      nextPicks[tiebreakerGame.id]
+    ) {
+      const homeWins = nextPicks[tiebreakerGame.id] === tiebreakerGame.homeTeam.id;
+      const homeScore = homeWins ? AUTO_TIEBREAKER_WINNER_SCORE : AUTO_TIEBREAKER_LOSER_SCORE;
+      const awayScore = homeWins ? AUTO_TIEBREAKER_LOSER_SCORE : AUTO_TIEBREAKER_WINNER_SCORE;
+      autoTiebreaker = { homeScore, awayScore, totalScore: homeScore + awayScore };
+      changed = true;
+    }
+    const tiebreakerFields = autoTiebreaker ? { tiebreaker: autoTiebreaker, autoTiebreaker: true } : {};
+
     if (existing) {
       if (changed) {
         updatedWeekPicks.push({
           ...existing,
           picks: nextPicks,
           autoPickedGameIds: Array.from(autoIds),
+          ...tiebreakerFields,
         });
       } else {
         updatedWeekPicks.push(existing);
@@ -136,6 +166,7 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
         week: weekNumber,
         picks: nextPicks,
         autoPickedGameIds: Array.from(autoIds),
+        ...tiebreakerFields,
         submittedAt: "",
         updatedAt: "",
       } as unknown as T);
