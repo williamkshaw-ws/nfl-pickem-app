@@ -76,5 +76,22 @@ export function fakeFirestore(cols: Collections) {
     };
   };
 
-  return { collection: collectionFor, batch };
+  const runTransaction = async <T>(
+    fn: (tx: {
+      get: (ref: Ref) => ReturnType<Ref["get"]>;
+      set: (ref: Ref, data: DocData, opts?: { merge?: boolean }) => void;
+      delete: (ref: Ref) => void;
+    }) => Promise<T>
+  ): Promise<T> => {
+    const writes: (() => Promise<void>)[] = [];
+    const result = await fn({
+      get: (ref) => ref.get(),
+      set: (ref, data, opts) => void writes.push(() => ref.set(data, opts)),
+      delete: (ref) => void writes.push(() => ref.delete()),
+    });
+    for (const w of writes) await w();
+    return result;
+  };
+
+  return { collection: collectionFor, batch, runTransaction };
 }

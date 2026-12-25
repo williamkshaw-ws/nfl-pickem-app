@@ -1,9 +1,18 @@
 import { NextResponse } from "next/server";
 import { requireVerifiedUser, adminDb, errorResponse, HttpError, assertNotBannedFromPool } from "@/lib/server-auth";
 import { verifyLeaguePassword, hashLeaguePassword } from "@/lib/league-password";
-import { enforceRateLimit, getClientIp, peekRateLimit, recordFailure, clearRateLimit } from "@/lib/rate-limit";
+import {
+  enforceRateLimit,
+  getClientIp,
+  peekRateLimit,
+  recordFailure,
+  clearRateLimit,
+  sharedLimitReached,
+  clearSharedRateLimit,
+} from "@/lib/rate-limit";
 
 const FAIL_WINDOW_MS = 15 * 60 * 1000;
+const MAX_FAILED_PASSWORDS = 5;
 
 export async function POST(request: Request) {
   try {
@@ -25,7 +34,7 @@ export async function POST(request: Request) {
 
     // Lock out repeated wrong passwords per account+league
     const failKey = `join-fail:${caller.uid}:${cleanCode}`;
-    if (peekRateLimit(failKey, 5, FAIL_WINDOW_MS)) {
+    if (peekRateLimit(failKey, MAX_FAILED_PASSWORDS, FAIL_WINDOW_MS)) {
       throw new HttpError(429, "Too many incorrect passwords. Try again in 15 minutes.");
     }
 
@@ -44,13 +53,18 @@ export async function POST(request: Request) {
 
     // Check league password if one is required
     if (requiredPassword && typeof requiredPassword === "string" && requiredPassword.trim() !== "") {
+      if (await sharedLimitReached(failKey, MAX_FAILED_PASSWORDS, FAIL_WINDOW_MS, { record: false })) {
+        throw new HttpError(429, "Too many incorrect passwords. Try again in 15 minutes.");
+      }
       const providedPassword = typeof password === "string" ? password : "";
       const { ok, needsUpgrade } = verifyLeaguePassword(providedPassword, requiredPassword);
       if (!ok) {
         recordFailure(failKey);
+        await sharedLimitReached(failKey, MAX_FAILED_PASSWORDS, FAIL_WINDOW_MS);
         throw new HttpError(403, "Incorrect league password");
       }
       clearRateLimit(failKey);
+      await clearSharedRateLimit(failKey);
 
       // Transparently upgrade legacy plaintext passwords to a salted hash
       if (needsUpgrade) {
