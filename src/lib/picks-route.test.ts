@@ -250,3 +250,54 @@ describe("survivor pick can't be swapped once it has kicked off", () => {
     expect(pickDoc().eliminatorPick).toBe(sfKc.homeTeam.id);
   });
 });
+
+describe("tiebreaker score must agree with the picked winner", () => {
+  const tbGame = games.find((g) => g.isTiebreakerGame)!;
+  const home = tbGame.homeTeam.id;
+  const away = tbGame.awayTeam.id;
+  const saved = (pick: string, homeScore: number, awayScore: number) => ({
+    leagueId: "L1", userId: "alice", week: 16,
+    picks: { [tbGame.id]: pick },
+    tiebreaker: { homeScore, awayScore, totalScore: homeScore + awayScore },
+  });
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-12-24T12:00:00Z"));
+  });
+
+  it("rejects a contradicting or tied score and saves nothing", async () => {
+    for (const [homeScore, awayScore] of [[17, 24], [20, 20]]) {
+      const { status, json } = await save({ picks: { [tbGame.id]: home }, tiebreaker: { homeScore, awayScore } });
+      expect(status).toBe(400);
+      expect(json.error).toContain(tbGame.homeTeam.abbreviation);
+    }
+    expect(pickDoc()).toBeUndefined();
+  });
+
+  it("accepts a matching score, or a score with no pick", async () => {
+    expect((await save({ picks: { [tbGame.id]: away }, tiebreaker: { homeScore: 17, awayScore: 24 } })).status).toBe(200);
+    cols.picks = {};
+    expect((await save({ picks: {}, tiebreaker: { homeScore: 17, awayScore: 24 } })).status).toBe(200);
+  });
+
+  it("rejects switching only the pick against the saved score", async () => {
+    cols.picks.L1_alice_16 = saved(home, 24, 17);
+    expect((await save({ picks: { [tbGame.id]: away } })).status).toBe(400);
+    expect(pickDoc().picks[tbGame.id]).toBe(home);
+  });
+
+  it("never blocks a save once the tiebreaker game has locked", async () => {
+    vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+    cols.picks.L1_alice_16 = saved(home, 17, 24);
+    expect((await save({ picks: { [tbGame.id]: home }, tiebreaker: { homeScore: 17, awayScore: 24 } })).status).toBe(200);
+  });
+
+  it("holds commissioners to it too, except for a mismatch that was already saved", async () => {
+    isCommissioner = true;
+    cols.picks.L1_alice_16 = saved(home, 17, 24);
+    const tiebreaker = { homeScore: 17, awayScore: 24 };
+    const same = await save({ isOverride: true, picks: { [tbGame.id]: home, [sfKc.id]: sfKc.homeTeam.id }, tiebreaker });
+    expect(same.status).toBe(200);
+    const changed = await save({ isOverride: true, picks: { [tbGame.id]: home }, tiebreaker: { homeScore: 10, awayScore: 24 } });
+    expect(changed.status).toBe(400);
+  });
+});

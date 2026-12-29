@@ -493,6 +493,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
       const err = caught as AppError;
       console.error(err);
       showToast(err.message || "Failed to save picks");
+      throw err;
     }
   };
 
@@ -513,6 +514,7 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
       const err = caught as AppError;
       console.error(err);
       showToast(err.message || "Failed to override pick");
+      throw err;
     }
   };
 

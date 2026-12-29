@@ -34,7 +34,7 @@ export const TIP_GAMES: GameTips[] = [
       },
       {
         title: "Enter the tiebreaker score.",
-        body: "It's your guess at the final score of the week's last game (usually Monday night). Ties on correct picks go to the closest combined total, then the closest home score, then the closest away score. Without a tiebreaker you can't win a tie.",
+        body: "It's your guess at the final score of the week's last game (usually Monday night). Ties on correct picks go to the closest combined total, then the closest home score, then the closest away score. The team you picked must have the higher score. Without a tiebreaker you can't win a tie.",
       },
       {
         title: "Picks stay hidden until each game locks.",
@@ -136,7 +136,7 @@ export const TIP_GAMES: GameTips[] = [
       },
       {
         title: "Enter the Super Bowl score tiebreaker.",
-        body: "Without it you can't win a tie.",
+        body: "Your champion must have the higher score. Without a tiebreaker you can't win a tie.",
       },
       {
         title: "Everyone's picks stay hidden until kickoff.",

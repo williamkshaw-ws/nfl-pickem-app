@@ -12,6 +12,7 @@ import { getDatabase } from "@/lib/storage";
 import { getLiveWeekGames, getEffectiveGamesByWeek } from "@/lib/live-schedule";
 import { calculateSurvivorStatus, resolveSurvivorStartWeek } from "@/lib/scoring";
 import type { UserPicks } from "@/types/nfl";
+import { pickemTiebreakerConflict } from "@/lib/tiebreaker-check";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export async function POST(
@@ -237,12 +238,12 @@ export async function POST(
       updatedAt: savedAtIso,
     };
 
-    if (tiebreaker && typeof tiebreaker === "object") {
-      const tbGame =
-        weekGames.find((g) => g.isTiebreakerGame) ||
-        [...weekGames].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
-      const tbLocked = tbGame ? isGameLocked(tbGame, weekGames, lockPolicy, now) : false;
+    const tbGame =
+      weekGames.find((g) => g.isTiebreakerGame) ||
+      [...weekGames].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+    const tbLocked = tbGame ? isGameLocked(tbGame, weekGames, lockPolicy, now) : false;
 
+    if (tiebreaker && typeof tiebreaker === "object") {
       const nextHome = Math.max(0, Number(tiebreaker.homeScore) || 0);
       const nextAway = Math.max(0, Number(tiebreaker.awayScore) || 0);
       const existingTb = existingData?.tiebreaker;
@@ -264,6 +265,22 @@ export async function POST(
           awayScore: nextAway,
           totalScore: nextHome + nextAway,
         };
+      }
+    }
+
+    // The tiebreaker score must have the picked team winning. The saved score counts too, so changing
+    // only the pick can't leave the two disagreeing. A commissioner fixing other games isn't blocked
+    // by a mismatch that was already there.
+    if (tbGame && (isOverride || !tbLocked)) {
+      const savedTb = existingData?.tiebreaker;
+      const nextTb = (pickData.tiebreaker as typeof savedTb) || savedTb;
+      const unchanged =
+        finalPicksToSave[tbGame.id] === existingPicksMap[tbGame.id] &&
+        Number(nextTb?.homeScore) === Number(savedTb?.homeScore) &&
+        Number(nextTb?.awayScore) === Number(savedTb?.awayScore);
+      const conflict = pickemTiebreakerConflict(tbGame, finalPicksToSave[tbGame.id], nextTb);
+      if (conflict && !(isOverride && unchanged)) {
+        throw new HttpError(400, conflict);
       }
     }
 

@@ -83,6 +83,7 @@ import {
   pruneBracketPicks,
   formatBracketTiebreaker,
 } from "@/lib/playoff-bracket";
+import { bracketTiebreakerConflict } from "@/lib/tiebreaker-check";
 import type { AppError } from "@/lib/errors";
 import { useHasMounted } from "@/lib/useHasMounted";
 
@@ -519,7 +520,10 @@ function BracketApp() {
           },
           body: JSON.stringify({
             picks: newPicks,
-            tiebreaker: newTb,
+            // Picks save on every tap, so a score that contradicts the champion is left out until it's fixed
+            tiebreaker: bracketTiebreakerConflict(newPicks, newTb)
+              ? { homeScore: 0, awayScore: 0, totalScore: 0 }
+              : newTb,
             userName: user.name || user.username || "Participant",
             userAvatar: user.avatarColor || "bg-emerald-600",
           }),
@@ -926,6 +930,11 @@ function BracketApp() {
   );
   const completedPicksCount = useMemo(() => Object.keys(picks).length, [picks]);
 
+  const tiebreakerError = useMemo(
+    () => (picksClosed ? null : bracketTiebreakerConflict(picks, tiebreaker)),
+    [picksClosed, picks, tiebreaker]
+  );
+
   // Whether the participant has made any game picks or entered Super Bowl scores
   const hasPicksOrScores = useMemo(() => {
     return (
@@ -1186,7 +1195,12 @@ function BracketApp() {
               value={awayScoreInput}
               onChange={(e) => handleTiebreakerInputChange("away", e.target.value)}
               placeholder="0"
-              className="w-full font-mono text-center font-bold text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-1 focus:outline-hidden focus:ring-2 focus:ring-purple-500 disabled:opacity-80"
+              aria-invalid={Boolean(tiebreakerError)}
+              className={`w-full font-mono text-center font-bold text-xs bg-slate-50 dark:bg-slate-800 border rounded-lg px-1.5 py-1 focus:outline-hidden focus:ring-2 disabled:opacity-80 ${
+                tiebreakerError
+                  ? "border-rose-400 dark:border-rose-600 focus:ring-rose-500"
+                  : "border-slate-200 dark:border-slate-700 focus:ring-purple-500"
+              }`}
             />
           </div>
           <div>
@@ -1202,10 +1216,22 @@ function BracketApp() {
               value={homeScoreInput}
               onChange={(e) => handleTiebreakerInputChange("home", e.target.value)}
               placeholder="0"
-              className="w-full font-mono text-center font-bold text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-1 focus:outline-hidden focus:ring-2 focus:ring-purple-500 disabled:opacity-80"
+              aria-invalid={Boolean(tiebreakerError)}
+              className={`w-full font-mono text-center font-bold text-xs bg-slate-50 dark:bg-slate-800 border rounded-lg px-1.5 py-1 focus:outline-hidden focus:ring-2 disabled:opacity-80 ${
+                tiebreakerError
+                  ? "border-rose-400 dark:border-rose-600 focus:ring-rose-500"
+                  : "border-slate-200 dark:border-slate-700 focus:ring-purple-500"
+              }`}
             />
           </div>
         </div>
+        {tiebreakerError && (
+          <p role="alert" className="text-[10px] font-bold text-left text-rose-600 dark:text-rose-400 leading-snug px-0.5">
+            {homeScoreInput && awayScoreInput
+              ? `Score not saved. ${tiebreakerError}`
+              : "Score not saved yet. Enter a score for both teams."}
+          </p>
+        )}
       </div>
     </div>
   );

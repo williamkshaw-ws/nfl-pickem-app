@@ -11,7 +11,8 @@ import {
   isPickCorrect,
   isGameTie,
 } from "@/types/nfl";
-import { firstKickoffOfGameDay } from "@/lib/game-lock";
+import { firstKickoffOfGameDay, isGameLockedClient } from "@/lib/game-lock";
+import { pickemTiebreakerConflict } from "@/lib/tiebreaker-check";
 import {
   CheckCircle2,
   XCircle,
@@ -215,6 +216,28 @@ export function WeeklyPicks({
   const calculatedTotal =
     !isNaN(parsedHome) && !isNaN(parsedAway) ? parsedHome + parsedAway : null;
 
+  const [now] = useState(() => Date.now());
+  const tiebreakerSectionRef = React.useRef<HTMLDivElement>(null);
+
+  // Same rule as the save API: the score must have the picked team winning. With a box left blank
+  // the previously saved score stays in place, so that is the one checked.
+  const tiebreakerError = (() => {
+    if (isSurvivorOnly || !tiebreakerGame) return null;
+    if (!isCommissionerEditMode && isGameLockedClient(tiebreakerGame, games, lockPolicy, now)) return null;
+    const savedTb = existingPicks?.tiebreaker;
+    const nextTb = calculatedTotal !== null ? { homeScore: parsedHome, awayScore: parsedAway } : savedTb;
+    const pick = selectedPicks[tiebreakerGame.id];
+    const unchanged =
+      pick === existingPicks?.picks?.[tiebreakerGame.id] &&
+      nextTb?.homeScore === savedTb?.homeScore &&
+      nextTb?.awayScore === savedTb?.awayScore;
+    if (isCommissionerEditMode && unchanged) return null;
+    return pickemTiebreakerConflict(tiebreakerGame, pick, nextTb);
+  })();
+  const tiebreakerInputColors = tiebreakerError
+    ? "border-rose-400 dark:border-rose-600 focus:border-rose-500 focus:ring-rose-500"
+    : "border-slate-200 dark:border-slate-700 focus:border-amber-500 focus:ring-amber-500";
+
   const handlePickSelect = (gameId: string, teamId: string, isGameLocked: boolean) => {
     // Survivor-only leagues don't pick game winners at all
     if (isSurvivorOnly) {
@@ -236,6 +259,10 @@ export function WeeklyPicks({
 
   const handleSave = async () => {
     if (isSurvivorOnly && isEliminatedPriorToThisWeek && !isCommissionerEditMode) return;
+    if (tiebreakerError) {
+      tiebreakerSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     setIsSaving(true);
     try {
       let tiebreaker: TiebreakerPrediction | undefined = undefined;
@@ -256,6 +283,8 @@ export function WeeklyPicks({
       }
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
+    } catch {
+      // The parent already showed the error; keep the draft and don't claim it saved
     } finally {
       setIsSaving(false);
     }
@@ -356,7 +385,6 @@ export function WeeklyPicks({
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
   );
 
-  const [now] = useState(() => Date.now());
   const allGamesLocked = games.length > 0 && games.every((g) => {
     return g.status.completed || g.status.state === "in" || now >= new Date(g.date).getTime();
   });
@@ -694,7 +722,7 @@ export function WeeklyPicks({
 
       {/* Tiebreaker Section (Pick'em only) */}
       {!isSurvivorOnly && tiebreakerGame && (
-        <div className="bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/60 rounded-xl p-4 shadow-xs mt-6">
+        <div ref={tiebreakerSectionRef} className="bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/60 rounded-xl p-4 shadow-xs mt-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-1.5 mb-1">
@@ -723,7 +751,8 @@ export function WeeklyPicks({
                     max="99"
                     value={awayScoreInput}
                     onChange={(e) => { setAwayScoreInput(e.target.value); setSaveSuccess(false); }}
-                    className="w-12 h-8 text-center text-sm font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-md focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    aria-invalid={Boolean(tiebreakerError)}
+                    className={`w-12 h-8 text-center text-sm font-bold border bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-md focus:ring-1 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${tiebreakerInputColors}`}
                     placeholder="0"
                   />
                 </div>
@@ -735,7 +764,8 @@ export function WeeklyPicks({
                     max="99"
                     value={homeScoreInput}
                     onChange={(e) => { setHomeScoreInput(e.target.value); setSaveSuccess(false); }}
-                    className="w-12 h-8 text-center text-sm font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-md focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    aria-invalid={Boolean(tiebreakerError)}
+                    className={`w-12 h-8 text-center text-sm font-bold border bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-md focus:ring-1 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${tiebreakerInputColors}`}
                     placeholder="0"
                   />
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300 w-8">{tiebreakerGame.homeTeam.abbreviation}</span>
@@ -754,6 +784,13 @@ export function WeeklyPicks({
               </div>
             </div>
           </div>
+
+          {tiebreakerError && (
+            <p role="alert" className="mt-3 flex items-start gap-1.5 text-xs font-bold text-rose-600 dark:text-rose-400">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{tiebreakerError}</span>
+            </p>
+          )}
 
           {tiebreakerGame.status.completed && calculatedTotal !== null && typeof tiebreakerGame.homeScore === "number" && typeof tiebreakerGame.awayScore === "number" && (
             <div className="mt-3 pt-3 border-t border-amber-200/50 dark:border-amber-900/40 flex flex-col sm:flex-row justify-between items-center text-[11px] text-slate-600 dark:text-slate-400">

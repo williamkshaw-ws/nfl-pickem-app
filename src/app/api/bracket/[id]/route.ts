@@ -17,6 +17,7 @@ import {
   sanitizeBracketLeaderboardForCaller,
   pruneBracketPicks,
 } from "@/lib/playoff-bracket";
+import { bracketTiebreakerConflict } from "@/lib/tiebreaker-check";
 import { loadBracketPoolPayload, getBracketPoolLockState } from "@/lib/bracket-server";
 
 export const dynamic = "force-dynamic";
@@ -309,6 +310,11 @@ export async function POST(
           totalScore: h + a,
         };
       }
+    }
+
+    const tiebreakerConflict = bracketTiebreakerConflict(validPicks, cleanTiebreaker);
+    if (tiebreakerConflict) {
+      return NextResponse.json({ error: tiebreakerConflict, code: "tiebreaker_conflict" }, { status: 400 });
     }
 
     // Calculate score
