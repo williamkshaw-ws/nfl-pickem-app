@@ -275,6 +275,7 @@ export async function GET(
           username: u.username || "",
           avatarColor: u.avatarColor || "bg-emerald-600",
           autoPickPolicy: u.autoPickPolicy || "default",
+          ...(Array.isArray(u.autoPickHistory) ? { autoPickHistory: u.autoPickHistory } : {}),
         });
       });
     });

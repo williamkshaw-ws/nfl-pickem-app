@@ -74,6 +74,12 @@ export interface TiebreakerPrediction {
 export type AutoPickPolicy = "none" | "home" | "away" | "record";
 export type UserAutoPickPreference = "default" | AutoPickPolicy;
 
+/** An auto-pick preference a player used to have, and when they changed away from it. */
+export interface PastAutoPickPreference {
+  policy: UserAutoPickPreference;
+  until: string; // ISO time of the change
+}
+
 export interface UserPicks {
   id?: string;            // Firestore doc id: `${leagueId}_${userId}_${week}`
   leagueId?: string;
@@ -93,6 +99,7 @@ export interface User {
   name: string;
   avatarColor: string;
   autoPickPolicy?: UserAutoPickPreference;
+  autoPickHistory?: PastAutoPickPreference[]; // earlier preferences, oldest first
   isAdmin?: boolean;
   createdAt: string;
 }

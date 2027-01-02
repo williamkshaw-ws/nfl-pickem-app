@@ -73,6 +73,15 @@ export async function PATCH(request: Request) {
       const userSnap = await tx.get(userDocRef);
       const currentUsername = userSnap.data()?.username;
 
+      // Remember the old auto-pick preference so games that already locked keep using it
+      const previousAutoPick = userSnap.data()?.autoPickPolicy || "default";
+      if (updateData.autoPickPolicy && updateData.autoPickPolicy !== previousAutoPick) {
+        updateData.autoPickHistory = [
+          ...(userSnap.data()?.autoPickHistory || []),
+          { policy: previousAutoPick, until: new Date().toISOString() },
+        ];
+      }
+
       if (currentUsername !== cleanUsername) {
         // Check new username doc
         const newUsernameSnap = await tx.get(newUsernameDocRef);

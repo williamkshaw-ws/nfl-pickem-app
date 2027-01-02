@@ -26,6 +26,20 @@ export function firstKickoffOfGameDay(gameDate: string, weekGames: { date: strin
   );
 }
 
+/** When picks for a game lock on schedule under the league's lock policy (ms). */
+export function scheduledLockTime(
+  game: { date: string },
+  weekGames: { date: string }[],
+  lockPolicy: "week" | "day" | "game" | string = "game"
+): number {
+  const kickoff = new Date(game.date).getTime();
+  if (lockPolicy === "week") {
+    return Math.min(kickoff, ...weekGames.map((g) => new Date(g.date).getTime()));
+  }
+  if (lockPolicy === "day") return firstKickoffOfGameDay(game.date, weekGames);
+  return kickoff;
+}
+
 /**
  * Determines whether picks for a given game are locked under the league's lock policy.
  */

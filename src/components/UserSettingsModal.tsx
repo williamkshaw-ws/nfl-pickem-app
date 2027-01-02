@@ -561,7 +561,7 @@ export function UserSettingsModal({ isOpen, onClose, onProfileUpdated }: UserSet
                   <option value="record">Better Record (Fallback: Home team)</option>
                 </select>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Applies in leagues where the commissioner allows player auto-pick preferences. Does not apply to Survivor.
+                  Applies in leagues where the commissioner allows player auto-pick preferences. Changes only affect games that haven&apos;t locked yet; past weeks stay as they are. Does not apply to Survivor.
                 </p>
               </div>
 

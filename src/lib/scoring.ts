@@ -1,5 +1,6 @@
 import {
   AutoPickPolicy,
+  PastAutoPickPreference,
   UserAutoPickPreference,
   Game,
   ScoringUser,
@@ -10,7 +11,7 @@ import {
   TiebreakerPrediction,
   isPickCorrect,
 } from "@/types/nfl";
-import { isGameLockedClient } from "@/lib/game-lock";
+import { isGameLockedClient, scheduledLockTime } from "@/lib/game-lock";
 
 function parseTeamWinPct(record?: string): number {
   if (!record || typeof record !== "string") return -1;
@@ -59,13 +60,37 @@ export function resolveEffectiveAutoPickPolicy(
   return leaguePolicy || "none";
 }
 
+type AutoPickUser = {
+  id: string;
+  autoPickPolicy?: UserAutoPickPreference;
+  autoPickHistory?: PastAutoPickPreference[];
+};
+
+/**
+ * The auto-pick preference a player had at `time` (ms). Games keep the preference that was in
+ * force when they locked, so changing it never adds or removes auto-picks in earlier games.
+ */
+export function autoPickPreferenceAt(
+  user: Omit<AutoPickUser, "id">,
+  time: number
+): UserAutoPickPreference | undefined {
+  const past = user.autoPickHistory?.find((h) => time < new Date(h.until).getTime());
+  return past ? past.policy : user.autoPickPolicy;
+}
+
+/** True if any player has, or used to have, their own auto-pick rule. */
+function anyPersonalAutoPick(users: AutoPickUser[]): boolean {
+  const isPersonal = (p?: UserAutoPickPreference) => Boolean(p) && p !== "default" && p !== "none";
+  return users.some((u) => isPersonal(u.autoPickPolicy) || u.autoPickHistory?.some((h) => isPersonal(h.policy)));
+}
+
 /**
  * Returns a new picks array for `weekNumber` with auto-picks filled in for locked games
  * where a league member did not submit a pick.
  */
 export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
   games: Game[],
-  users: { id: string; autoPickPolicy?: UserAutoPickPreference }[],
+  users: AutoPickUser[],
   allPicks: T[],
   weekNumber: number,
   autoPickPolicy: AutoPickPolicy = "none",
@@ -73,8 +98,7 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
   now: number = Date.now(),
   allowUserAutoPick: boolean = true
 ): T[] {
-  const anyUserOverride =
-    allowUserAutoPick && users.some((u) => u.autoPickPolicy && u.autoPickPolicy !== "default" && u.autoPickPolicy !== "none");
+  const anyUserOverride = allowUserAutoPick && anyPersonalAutoPick(users);
   if ((!autoPickPolicy || autoPickPolicy === "none") && !anyUserOverride) {
     return allPicks;
   }
@@ -105,16 +129,7 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
 
   const updatedWeekPicks: T[] = [];
   for (const u of users) {
-    const effectivePolicy = resolveEffectiveAutoPickPolicy(
-      u.autoPickPolicy,
-      autoPickPolicy,
-      allowUserAutoPick
-    );
     const existing = weekPicksByUser.get(u.id);
-    if (effectivePolicy === "none") {
-      if (existing) updatedWeekPicks.push(existing);
-      continue;
-    }
 
     const nextPicks: Record<string, string> = { ...(existing?.picks || {}) };
     const autoIds = new Set<string>(existing?.autoPickedGameIds || []);
@@ -122,6 +137,11 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
     let changed = false;
     for (const g of lockedGames) {
       if (!nextPicks[g.id]) {
+        const effectivePolicy = resolveEffectiveAutoPickPolicy(
+          autoPickPreferenceAt(u, scheduledLockTime(g, games, lockPolicy)),
+          autoPickPolicy,
+          allowUserAutoPick
+        );
         const autoTeamId = resolveAutoPickTeamId(g, effectivePolicy);
         if (autoTeamId) {
           nextPicks[g.id] = autoTeamId;
@@ -459,8 +479,7 @@ export function calculateSeasonStandings(
 
   // Apply auto-picks per week if enabled
   let effectiveAllPicks = allPicks;
-  const anyUserOverride =
-    allowUserAutoPick && users.some((u) => u.autoPickPolicy && u.autoPickPolicy !== "default" && u.autoPickPolicy !== "none");
+  const anyUserOverride = allowUserAutoPick && anyPersonalAutoPick(users);
   if ((autoPickPolicy && autoPickPolicy !== "none") || anyUserOverride) {
     for (const weekNum of weekNumbers) {
       effectiveAllPicks = applyAutoPicksToWeekPicks(

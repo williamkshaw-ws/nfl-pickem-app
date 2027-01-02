@@ -323,3 +323,69 @@ describe("auto-picked tiebreaker game gets a default 24-21 tiebreaker", () => {
     expect(results.find((r) => r.userId === "b")?.isWeeklyWinner).toBe(false);
   });
 });
+
+describe("changing a player's auto-pick preference leaves earlier games alone", () => {
+  const week = (w: number, early: string, late: string) => [
+    game({ id: `w${w}a`, week: w, home: "BUF", away: "MIA", date: early, final: [20, 10] }),
+    game({ id: `w${w}b`, week: w, home: "LAR", away: "SF", date: late, final: [24, 21] }),
+  ];
+  const week1 = week(1, "2026-09-13T17:00:00.000Z", "2026-09-14T00:20:00.000Z");
+  const week2 = week(2, "2026-09-20T17:00:00.000Z", "2026-09-21T00:20:00.000Z");
+  const now = ms("2026-09-22T00:00:00.000Z");
+  const apply = (games: typeof week1, u: Parameters<typeof applyAutoPicksToWeekPicks>[1][number], lock = "game") =>
+    applyAutoPicksToWeekPicks(games, [u], [] as UserPicks[], games[0].week, "home", lock, now)[0]?.picks;
+
+  const turnedOn = {
+    id: "a",
+    autoPickPolicy: "default" as const,
+    autoPickHistory: [{ policy: "none" as const, until: "2026-09-16T00:00:00.000Z" }],
+  };
+  const turnedOff = {
+    id: "a",
+    autoPickPolicy: "none" as const,
+    autoPickHistory: [{ policy: "default" as const, until: "2026-09-16T00:00:00.000Z" }],
+  };
+
+  it("turning it on fills later weeks and keeps a missed past week blank", () => {
+    expect(apply(week1, turnedOn)).toBeUndefined();
+    expect(apply(week2, turnedOn)).toEqual({ w2a: "BUF", w2b: "LAR" });
+  });
+
+  it("turning it off keeps past auto-picks and leaves later weeks blank", () => {
+    expect(apply(week1, turnedOff)).toEqual({ w1a: "BUF", w1b: "LAR" });
+    expect(apply(week2, turnedOff)).toBeUndefined();
+  });
+
+  it("keeps past picks from a personal rule after switching it off in a league with no rule", () => {
+    const u = { ...turnedOff, autoPickHistory: [{ policy: "away" as const, until: "2026-09-16T00:00:00.000Z" }] };
+    const out = applyAutoPicksToWeekPicks(week1, [u], [] as UserPicks[], 1, "none", "game", now);
+    expect(out[0].picks).toEqual({ w1a: "MIA", w1b: "SF" });
+  });
+
+  it("a change between games only affects games that had not locked", () => {
+    const midWeek = { ...turnedOn, autoPickHistory: [{ policy: "none" as const, until: "2026-09-13T20:00:00.000Z" }] };
+    expect(apply(week1, midWeek)).toEqual({ w1b: "LAR" });
+    expect(apply(week1, midWeek, "week")).toBeUndefined(); // whole week locked at the first kickoff
+    expect(apply(week1, midWeek, "day")).toBeUndefined(); // both games are Sunday in US Eastern time
+  });
+
+  it("follows several changes in order", () => {
+    const u = {
+      id: "a",
+      autoPickPolicy: "none" as const,
+      autoPickHistory: [
+        { policy: "none" as const, until: "2026-09-13T20:00:00.000Z" },
+        { policy: "away" as const, until: "2026-09-20T20:00:00.000Z" },
+      ],
+    };
+    expect(apply(week1, u)).toEqual({ w1b: "SF" });
+    expect(apply(week2, u)).toEqual({ w2a: "MIA" });
+  });
+
+  it("season standings do not count a past week the player missed", () => {
+    const standings = calculateSeasonStandings(
+      { 1: week1, 2: week2 }, [{ ...user("a"), ...turnedOn }], [], "home", "game", now
+    );
+    expect(standings[0].totalCorrect).toBe(2);
+  });
+});
