@@ -56,7 +56,7 @@ export const TIP_GAMES: GameTips[] = [
     commissioners: [
       {
         title: "Set the rules before you invite anyone.",
-        body: "In the Commissioner Hub under Settings, choose when picks lock (each game at kickoff, the first game of each day, or the first game of the week) and what happens to missed picks (0 points, or auto-pick home, away or better record). Changing them mid-week rescores games that already locked.",
+        body: "In the Commissioner Hub under Settings, choose when picks lock (each game at kickoff, the first game of each day, or the first game of the week) and what happens to missed picks (0 points, or auto-pick home, away or better record). Changing the lock time takes effect right away, even mid-week. A new auto-pick rule only applies to games that haven't locked yet.",
       },
       {
         title: "Invite with the Invite button.",

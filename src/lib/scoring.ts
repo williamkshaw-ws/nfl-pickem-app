@@ -1,6 +1,7 @@
 import {
   AutoPickPolicy,
   PastAutoPickPreference,
+  PastLeagueAutoPickRule,
   UserAutoPickPreference,
   Game,
   ScoringUser,
@@ -78,10 +79,19 @@ export function autoPickPreferenceAt(
   return past ? past.policy : user.autoPickPolicy;
 }
 
-/** True if any player has, or used to have, their own auto-pick rule. */
-function anyPersonalAutoPick(users: AutoPickUser[]): boolean {
-  const isPersonal = (p?: UserAutoPickPreference) => Boolean(p) && p !== "default" && p !== "none";
-  return users.some((u) => isPersonal(u.autoPickPolicy) || u.autoPickHistory?.some((h) => isPersonal(h.policy)));
+/** True if the league or any player has, or used to have, a rule that can auto-pick a game. */
+function canAutoPick(
+  users: AutoPickUser[],
+  leaguePolicy: AutoPickPolicy,
+  allowUserAutoPick: boolean,
+  leagueHistory: PastLeagueAutoPickRule[]
+): boolean {
+  const picksTeams = (p?: UserAutoPickPreference) => Boolean(p) && p !== "default" && p !== "none";
+  if (picksTeams(leaguePolicy) || leagueHistory.some((h) => picksTeams(h.policy))) return true;
+  return (
+    (allowUserAutoPick || leagueHistory.some((h) => h.allowUserAutoPick)) &&
+    users.some((u) => picksTeams(u.autoPickPolicy) || u.autoPickHistory?.some((h) => picksTeams(h.policy)))
+  );
 }
 
 /**
@@ -96,10 +106,10 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
   autoPickPolicy: AutoPickPolicy = "none",
   lockPolicy: string = "game",
   now: number = Date.now(),
-  allowUserAutoPick: boolean = true
+  allowUserAutoPick: boolean = true,
+  leagueAutoPickHistory: PastLeagueAutoPickRule[] = []
 ): T[] {
-  const anyUserOverride = allowUserAutoPick && anyPersonalAutoPick(users);
-  if ((!autoPickPolicy || autoPickPolicy === "none") && !anyUserOverride) {
+  if (!canAutoPick(users, autoPickPolicy, allowUserAutoPick, leagueAutoPickHistory)) {
     return allPicks;
   }
   if (games.length === 0) {
@@ -137,10 +147,13 @@ export function applyAutoPicksToWeekPicks<T extends Partial<UserPicks>>(
     let changed = false;
     for (const g of lockedGames) {
       if (!nextPicks[g.id]) {
+        // Both the player's preference and the league's rule are the ones in force at lock time
+        const lockTime = scheduledLockTime(g, games, lockPolicy);
+        const pastRule = leagueAutoPickHistory.find((h) => lockTime < new Date(h.until).getTime());
         const effectivePolicy = resolveEffectiveAutoPickPolicy(
-          autoPickPreferenceAt(u, scheduledLockTime(g, games, lockPolicy)),
-          autoPickPolicy,
-          allowUserAutoPick
+          autoPickPreferenceAt(u, lockTime),
+          pastRule ? pastRule.policy : autoPickPolicy,
+          pastRule ? pastRule.allowUserAutoPick : allowUserAutoPick
         );
         const autoTeamId = resolveAutoPickTeamId(g, effectivePolicy);
         if (autoTeamId) {
@@ -214,7 +227,8 @@ export function calculateWeeklyResults(
   autoPickPolicy: AutoPickPolicy = "none",
   lockPolicy: string = "game",
   now: number = Date.now(),
-  allowUserAutoPick: boolean = true
+  allowUserAutoPick: boolean = true,
+  leagueAutoPickHistory: PastLeagueAutoPickRule[] = []
 ): WeeklyPlayerResult[] {
   const effectiveAllPicks = applyAutoPicksToWeekPicks(
     games,
@@ -224,7 +238,8 @@ export function calculateWeeklyResults(
     autoPickPolicy,
     lockPolicy,
     now,
-    allowUserAutoPick
+    allowUserAutoPick,
+    leagueAutoPickHistory
   );
   // Find the tiebreaker game (marked or last game by kickoff time)
   const tiebreakerGame =
@@ -470,7 +485,8 @@ export function calculateSeasonStandings(
   autoPickPolicy: AutoPickPolicy = "none",
   lockPolicy: string = "game",
   now: number = Date.now(),
-  allowUserAutoPick: boolean = true
+  allowUserAutoPick: boolean = true,
+  leagueAutoPickHistory: PastLeagueAutoPickRule[] = []
 ): SeasonPlayerStanding[] {
   // Find all weeks that have games
   const weekNumbers = Object.keys(allWeeksGames)
@@ -479,8 +495,7 @@ export function calculateSeasonStandings(
 
   // Apply auto-picks per week if enabled
   let effectiveAllPicks = allPicks;
-  const anyUserOverride = allowUserAutoPick && anyPersonalAutoPick(users);
-  if ((autoPickPolicy && autoPickPolicy !== "none") || anyUserOverride) {
+  if (canAutoPick(users, autoPickPolicy, allowUserAutoPick, leagueAutoPickHistory)) {
     for (const weekNum of weekNumbers) {
       effectiveAllPicks = applyAutoPicksToWeekPicks(
         allWeeksGames[weekNum] || [],
@@ -490,7 +505,8 @@ export function calculateSeasonStandings(
         autoPickPolicy,
         lockPolicy,
         now,
-        allowUserAutoPick
+        allowUserAutoPick,
+        leagueAutoPickHistory
       );
     }
   }
@@ -507,7 +523,11 @@ export function calculateSeasonStandings(
       games,
       users,
       effectiveAllPicks,
-      weekNum
+      weekNum,
+      "none", // auto-picks are already filled in above
+      lockPolicy,
+      now,
+      false
     );
 
     const winners = new Set<string>();

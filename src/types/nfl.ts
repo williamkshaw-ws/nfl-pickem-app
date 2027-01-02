@@ -80,6 +80,13 @@ export interface PastAutoPickPreference {
   until: string; // ISO time of the change
 }
 
+/** A league auto-pick rule that used to apply, and when the commissioner changed it. */
+export interface PastLeagueAutoPickRule {
+  policy: AutoPickPolicy;
+  allowUserAutoPick: boolean;
+  until: string; // ISO time of the change
+}
+
 export interface UserPicks {
   id?: string;            // Firestore doc id: `${leagueId}_${userId}_${week}`
   leagueId?: string;
@@ -161,6 +168,7 @@ export interface LeagueSettings {
   lockPolicy: "week" | "day" | "game";
   autoPickPolicy?: AutoPickPolicy;
   allowUserAutoPick?: boolean;
+  autoPickHistory?: PastLeagueAutoPickRule[]; // earlier rules, oldest first
   tiebreakerRuleSummary: string;
   eliminatorEnabled?: boolean;
   pickemEnabled?: boolean;

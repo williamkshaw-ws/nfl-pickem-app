@@ -389,3 +389,51 @@ describe("changing a player's auto-pick preference leaves earlier games alone", 
     expect(standings[0].totalCorrect).toBe(2);
   });
 });
+
+describe("changing the league's auto-pick rule leaves earlier games alone", () => {
+  const week = (w: number, early: string, late: string) => [
+    game({ id: `w${w}a`, week: w, home: "BUF", away: "MIA", date: early, final: [20, 10] }),
+    game({ id: `w${w}b`, week: w, home: "LAR", away: "SF", date: late, final: [24, 21] }),
+  ];
+  const week1 = week(1, "2026-09-13T17:00:00.000Z", "2026-09-14T00:20:00.000Z");
+  const week2 = week(2, "2026-09-20T17:00:00.000Z", "2026-09-21T00:20:00.000Z");
+  const now = ms("2026-09-22T00:00:00.000Z");
+  const between = "2026-09-16T00:00:00.000Z";
+  type Rule = "none" | "home" | "away" | "record";
+  const apply = (
+    games: typeof week1,
+    rule: Rule,
+    allow: boolean,
+    past: { policy: Rule; allowUserAutoPick: boolean; until: string },
+    u: Parameters<typeof applyAutoPicksToWeekPicks>[1][number] = { id: "a" }
+  ) => applyAutoPicksToWeekPicks(games, [u], [] as UserPicks[], games[0].week, rule, "game", now, allow, [past])[0]?.picks;
+
+  it("switching the rule on, off or to another team keeps past weeks", () => {
+    const wasOff = { policy: "none" as const, allowUserAutoPick: true, until: between };
+    expect(apply(week1, "home", true, wasOff)).toBeUndefined();
+    expect(apply(week2, "home", true, wasOff)).toEqual({ w2a: "BUF", w2b: "LAR" });
+    const wasHome = { policy: "home" as const, allowUserAutoPick: true, until: between };
+    expect(apply(week1, "none", true, wasHome)).toEqual({ w1a: "BUF", w1b: "LAR" });
+    expect(apply(week2, "none", true, wasHome)).toBeUndefined();
+    expect(apply(week1, "away", true, wasHome)).toEqual({ w1a: "BUF", w1b: "LAR" });
+    expect(apply(week2, "away", true, wasHome)).toEqual({ w2a: "MIA", w2b: "SF" });
+  });
+
+  it("allowing or blocking player preferences keeps past weeks", () => {
+    const u = { id: "a", autoPickPolicy: "away" as const };
+    expect(apply(week1, "none", false, { policy: "none", allowUserAutoPick: true, until: between }, u)).toEqual({ w1a: "MIA", w1b: "SF" });
+    expect(apply(week2, "none", false, { policy: "none", allowUserAutoPick: true, until: between }, u)).toBeUndefined();
+    expect(apply(week1, "none", true, { policy: "none", allowUserAutoPick: false, until: between }, u)).toBeUndefined();
+  });
+
+  it("season totals and weekly wins use the rule from the time", () => {
+    const standings = (allow: boolean, past: { policy: Rule; allowUserAutoPick: boolean; until: string }) =>
+      calculateSeasonStandings(
+        { 1: week1, 2: week2 }, [{ ...user("a"), autoPickPolicy: "home" }], [], "none", "game", now, allow, [past]
+      )[0];
+    const turnedOn = standings(true, { policy: "none", allowUserAutoPick: false, until: between });
+    expect(turnedOn).toMatchObject({ totalCorrect: 2, weeklyWins: 1 });
+    const turnedOff = standings(false, { policy: "none", allowUserAutoPick: true, until: between });
+    expect(turnedOff).toMatchObject({ totalCorrect: 2, weeklyWins: 1 });
+  });
+});

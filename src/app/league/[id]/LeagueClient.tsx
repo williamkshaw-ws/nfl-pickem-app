@@ -359,7 +359,8 @@ export default function LeagueClient({ params }: { params: Promise<{ id: string 
         prev.settings.pickemEnabled !== false ? (prev.settings.autoPickPolicy || "none") : "none",
         prev.settings.lockPolicy,
         Date.now(),
-        prev.settings.allowUserAutoPick !== false
+        prev.settings.allowUserAutoPick !== false,
+        prev.settings.pickemEnabled !== false ? prev.settings.autoPickHistory : []
       );
       const nextActiveUserPicks = prev.allPicks.find(
         (p) => p.userId === prev.currentUserId && p.week === week

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { DocumentData } from "firebase-admin/firestore";
-import type { Game, PastSeasonChampion, ScoringUser, UserPicks } from "@/types/nfl";
+import type { AutoPickPolicy, Game, PastLeagueAutoPickRule, PastSeasonChampion, ScoringUser, UserPicks } from "@/types/nfl";
 import {
   requireUser,
   requireMember,
@@ -150,6 +150,9 @@ export async function GET(
       lockPolicy: rawSettings.lockPolicy || "game",
       autoPickPolicy: (rawSettings.autoPickPolicy || "none") as "none" | "home" | "away" | "record",
       allowUserAutoPick: rawSettings.allowUserAutoPick !== false,
+      autoPickHistory: (Array.isArray(rawSettings.autoPickHistory)
+        ? rawSettings.autoPickHistory
+        : []) as PastLeagueAutoPickRule[],
       tiebreakerRuleSummary: rawSettings.tiebreakerRuleSummary || "Closest to total points",
       eliminatorEnabled: rawSettings.eliminatorEnabled !== false,
       pickemEnabled: rawSettings.pickemEnabled !== false,
@@ -322,7 +325,8 @@ export async function GET(
             settings.autoPickPolicy,
             settings.lockPolicy,
             now,
-            settings.allowUserAutoPick
+            settings.allowUserAutoPick,
+            settings.autoPickHistory
           )
         : rawAllPicks;
 
@@ -406,7 +410,8 @@ export async function GET(
       settings.pickemEnabled !== false ? settings.autoPickPolicy : "none",
       settings.lockPolicy,
       now,
-      settings.allowUserAutoPick
+      settings.allowUserAutoPick,
+      settings.pickemEnabled !== false ? settings.autoPickHistory : []
     );
 
     // Sanitize weekly results so other players' tiebreakers are not revealed before kickoff
@@ -427,7 +432,8 @@ export async function GET(
       settings.pickemEnabled !== false ? settings.autoPickPolicy : "none",
       settings.lockPolicy,
       now,
-      settings.allowUserAutoPick
+      settings.allowUserAutoPick,
+      settings.pickemEnabled !== false ? settings.autoPickHistory : []
     );
 
     // Calculate Eliminator / Survivor pool status
@@ -716,6 +722,21 @@ export async function PUT(
     }
 
     const newSettings = { ...currentSettings, ...sanitizedUpdates };
+
+    // Remember the old auto-pick rule so games that already locked keep using it
+    const previousPolicy: AutoPickPolicy = currentSettings.autoPickPolicy || "none";
+    const previousAllow = currentSettings.allowUserAutoPick !== false;
+    if (
+      (newSettings.autoPickPolicy || "none") !== previousPolicy ||
+      (newSettings.allowUserAutoPick !== false) !== previousAllow
+    ) {
+      const change: PastLeagueAutoPickRule = {
+        policy: previousPolicy,
+        allowUserAutoPick: previousAllow,
+        until: new Date().toISOString(),
+      };
+      newSettings.autoPickHistory = [...(currentSettings.autoPickHistory || []), change];
+    }
     const updatedName = newSettings.leagueName || docSnap.data()?.name;
     await leagueRef.update({
       settings: newSettings,

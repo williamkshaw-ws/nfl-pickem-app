@@ -1727,7 +1727,7 @@ export function CommissionerHub({
                     requestGuardedSettingsUpdate(
                       { autoPickPolicy: nextAuto },
                       "Change Auto-Pick Rule?",
-                      `${activeWeekPickSubmitterCount} member${activeWeekPickSubmitterCount === 1 ? " has" : "s have"} already submitted Week ${activeWeek} picks. Changing the auto-pick rule will immediately update any locked games with missed picks in Week ${activeWeek}.`
+                      `${activeWeekPickSubmitterCount} member${activeWeekPickSubmitterCount === 1 ? " has" : "s have"} already submitted Week ${activeWeek} picks. The new rule only applies to games that haven't locked yet. Games that already locked, and past weeks, keep the old rule.`
                     );
                   }}
                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
@@ -1738,7 +1738,7 @@ export function CommissionerHub({
                   <option value="record">Better Record (Fallback: Home team)</option>
                 </select>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">
-                  Automatically fills in missed Pick&apos;em games once they lock (does not apply to Survivor).
+                  Automatically fills in missed Pick&apos;em games once they lock (does not apply to Survivor). Changes only affect games that haven&apos;t locked yet.
                 </p>
                 <label className="flex items-start gap-2 mt-2.5 cursor-pointer select-none">
                   <input
@@ -1753,7 +1753,7 @@ export function CommissionerHub({
                           allow
                             ? "Players will be able to customize or opt out of auto-picks in their User Settings."
                             : "All players will strictly follow the league's auto-pick setting above."
-                        }`
+                        } This only applies to games that haven't locked yet.`
                       );
                     }}
                     className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 text-emerald-600 accent-emerald-600 shrink-0 cursor-pointer"
